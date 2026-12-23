@@ -3,6 +3,7 @@
 	import com.robotacid.gfx.CaptureBitmap;
 	import com.robotacid.gfx.DebrisFX;
 	import com.robotacid.sound.SoundManager;
+	import com.robotacid.ui.Gamepad;
 	import com.robotacid.ui.Key;
 	import com.robotacid.ui.TextBox;
 	import flash.display.Bitmap;
@@ -693,7 +694,7 @@
 			// if we are listening for input:
 			if(currentMenuList is MenuInputList){
 				inputList = currentMenuList as MenuInputList;
-				if(Key.keysPressed){
+				if(Key.keysPressed && !Gamepad.anyDown){
 					if(!inputKeyPressed){
 						newKey = Key.keyLog[Key.KEY_LOG_LENGTH - 1];
 						if(inputList.newLineFinish && newKey == Keyboard.ENTER) inputList.finish();
@@ -710,7 +711,7 @@
 			}
 			// if the keyChanger is active, listen for keys to change the current key set
 			if(!keyLock && currentMenuList == keyChanger){
-				if(Key.keysPressed){
+				if(Key.keysPressed && !Gamepad.anyDown){
 					// ignore cursor keys - some idiot will try to brick the menu for themselves
 					if(!(Key.isDown(Keyboard.UP) || Key.isDown(Keyboard.RIGHT) || Key.isDown(Keyboard.DOWN) || Key.isDown(Keyboard.LEFT))){
 						newKey = Key.keyLog[Key.KEY_LOG_LENGTH - 1];

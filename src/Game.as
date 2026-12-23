@@ -33,6 +33,7 @@
 	import com.robotacid.ui.ProgressBar;
 	import com.robotacid.ui.TextBox;
 	import com.robotacid.ui.MiniMap;
+	import com.robotacid.ui.Gamepad;
 	import com.robotacid.ui.Key;
 	import com.robotacid.ui.Transition;
 	import com.robotacid.util.clips.stopClips;
@@ -355,6 +356,7 @@
 				Key.init(stage);
 				Key.custom = UserData.settings.customKeys.slice();
 				Key.hotKeyTotal = 10;
+				Gamepad.init(stage, UserData.settings.padBindings);
 			}
 			
 			// GRAPHICS INIT

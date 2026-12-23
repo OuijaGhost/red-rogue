@@ -6,6 +6,7 @@ package {
 	import com.robotacid.level.Content;
 	import com.robotacid.level.Map;
 	import com.robotacid.sound.SoundManager;
+	import com.robotacid.ui.Gamepad;
 	import com.robotacid.ui.Key;
 	import com.robotacid.ui.menu.Menu;
 	import com.robotacid.ui.menu.MenuOption;
@@ -296,6 +297,7 @@ package {
 		/* Push settings data to the shared object */
 		public static function saveSettings():void{
 			settings.customKeys = Key.custom.slice();
+			settings.padBindings = Gamepad.saveBindings();
 			settings.sfx = SoundManager.sfx;
 			settings.music = SoundManager.music;
 			settings.autoSortInventory = game.gameMenu.inventoryList.autoSort;
