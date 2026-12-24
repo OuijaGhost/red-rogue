@@ -24,7 +24,7 @@ package com.robotacid.ui.menu {
 		public var dogmaticOption:MenuOption;
 		
 		public function TitleMenu(gameMenu:GameMenu) {
-			super(Game.WIDTH, Game.HEIGHT);
+			super(Game.WIDTH, Game.MIN_HEIGHT);
 			this.gameMenu = gameMenu;
 			var continuing:Boolean = Boolean(UserData.gameState.player.xml);
 			

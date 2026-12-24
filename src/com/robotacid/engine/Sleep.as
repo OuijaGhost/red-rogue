@@ -42,7 +42,7 @@ package com.robotacid.engine {
 		private var charDelays:Vector.<int>;
 		private var nightmare:Boolean;
 		
-		public static const HEIGHT:Number = Game.HEIGHT - Console.HEIGHT;
+		public static function get HEIGHT():Number{ return Game.HEIGHT - Console.HEIGHT; }
 		public static const HEAL_RATE:Number = 1.0 / 240;
 		public static const AGGRO_DELAY:int = 60;
 		public static const ANIM_DELAY:int = 30;
@@ -73,13 +73,14 @@ package com.robotacid.engine {
 			addChild(textBox);
 			graphics.beginFill(0);
 			// as wide as the view can get, it may change width
-			graphics.drawRect(0, 0, Game.MAX_WIDTH, Game.HEIGHT);
+			graphics.drawRect(0, 0, Game.MAX_WIDTH, Game.MAX_HEIGHT);
 			visible = false;
 		}
 
 		/* Fits the text to the view when it changes width */
 		public function fitView():void{
 			textBox.setSize(Game.WIDTH, textBox.height);
+			textBox.y = (HEIGHT * 0.5 - textBox.height * 0.5) >> 0;
 		}
 
 		public function main():void{

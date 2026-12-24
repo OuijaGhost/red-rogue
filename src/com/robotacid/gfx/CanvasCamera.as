@@ -29,7 +29,7 @@
 		public var interpolation:Number;
 		
 		public var viewWidth:Number;
-private var viewHeight:Number;
+public var viewHeight:Number;
 		
 		public static const DEFAULT_INTERPOLATION:Number = 0.2;
 		public static const INTERFACE_BORDER_TOP:Number = 30;
@@ -60,8 +60,9 @@ private var viewHeight:Number;
 			else if(targetPos.x < viewWidth - (mapRect.x + mapRect.width + INTERFACE_BORDER_SIDES)) targetPos.x = viewWidth - (mapRect.x + mapRect.width + INTERFACE_BORDER_SIDES);
 			
 			targetPos.y = int( -y + viewHeight * 0.5);
-			if(targetPos.y > INTERFACE_BORDER_TOP) targetPos.y = INTERFACE_BORDER_TOP;
-			if(targetPos.y < -((mapRect.y + mapRect.height - viewHeight) + INTERFACE_BORDER_BOTTOM)) targetPos.y = -((mapRect.y + mapRect.height - viewHeight) + INTERFACE_BORDER_BOTTOM);
+			// the top wins: a level shorter than the view hangs from the top of it
+			if(targetPos.y < -((mapRect.y + mapRect.height - viewHeight) + INTERFACE_BORDER_BOTTOM)) targetPos.y = -((mapRect.y + mapRect.height - viewHeight) + INTERFACE_BORDER_BOTTOM);
+			if(targetPos.y > INTERFACE_BORDER_TOP) targetPos.y = INTERFACE_BORDER_TOP;
 		}
 		
 		/* Set a target to scroll to after a given delay */

@@ -103,7 +103,15 @@
 		// it into a row underneath, leaving the rest of the screen free for swipes
 		public static var portrait:Boolean = false;
 		// the height of that row of buttons, in pixels of the game
-		public static const PAD_HEIGHT:Number = 80;
+		public static const PAD_HEIGHT:Number = 132;
+		// the on-screen joystick in that row: where its middle is, how far it reaches and the size of its knob
+		public static const STICK_X:Number = 70;
+		public static const STICK_Y:Number = 60;
+		public static const STICK_RADIUS:Number = 50;
+		public static const STICK_KNOB:Number = 18;
+		public var stick:Sprite;
+		public var stickKnob:Shape;
+		public var stickHeld:Boolean = false;
 		public var touchPad:Sprite;
 		/* The room the on-screen menu button takes at the top right, which the menu's help text leaves clear */
 		public static function get buttonSpace():Number{
@@ -258,7 +266,14 @@ public static var WIDTH:Number = 320;
 		public static const MIN_WIDTH:Number = 320;
 		// 576 is 2.4 times the height: enough for 21:9 screens, which are a little wider than their name
 		public static const MAX_WIDTH:Number = 576;
-		public static const HEIGHT:Number = 240;
+		// HEIGHT is 240 except on a touch screen held upright, where the picture grows downwards to fill the screen
+		public static var HEIGHT:Number = 240;
+		public static const MIN_HEIGHT:Number = 240;
+		public static const MAX_HEIGHT:Number = 600;
+		/* How far down the 240 tall screens (title, menus, instructions) sit to be in the middle of a taller view */
+		public static function get viewTop():int{
+			return (HEIGHT - MIN_HEIGHT) >> 1;
+		}
 		
 		// game key properties
 		public static const UP_KEY:int = 0;
@@ -269,7 +284,7 @@ public static var WIDTH:Number = 320;
 		
 		public static const MAX_LEVEL:int = 20;
 		
-		public static const CONSOLE_Y:Number = HEIGHT - Console.HEIGHT;
+		public static var CONSOLE_Y:Number = HEIGHT - Console.HEIGHT;
 		public static const HEALTH_GLOW_RATIO:Number = 0.3;
 		public static const DEFAULT_BAR_COL:uint = 0xFFCCCCCC;
 		public static const DISABLED_BAR_COL:uint = 0xFFAA0000;
@@ -514,7 +529,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			var w:Number = stage.stageWidth;
 			var h:Number = stage.stageHeight;
 			if(!(w > 0 && h > 0)) return WIDTH;
-			var n:int = Math.floor(HEIGHT * w / h + 0.01);
+			var n:int = Math.floor(MIN_HEIGHT * w / h + 0.01);
 			n -= n % 2;
 			if(n < MIN_WIDTH) n = MIN_WIDTH;
 			if(n > MAX_WIDTH) n = MAX_WIDTH;
@@ -527,9 +542,11 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 		 * The layers the level is drawn to are MAX_WIDTH wide from the start and only shown through
 		 * a WIDTH wide window, so nothing the level's objects hold on to has to be replaced. What is
 		 * left is to move or re-make the things laid out from the edges or the middle of the view */
-		public function resizeView(n:Number, force:Boolean = false):void{
-			if((MOBILE && !touch) || (n == WIDTH && !force)) return;
+		public function resizeView(n:Number, tall:Number = 240, force:Boolean = false):void{
+			if((MOBILE && !touch) || (n == WIDTH && tall == HEIGHT && !force)) return;
 			WIDTH = n;
+			HEIGHT = tall;
+			CONSOLE_Y = HEIGHT - Console.HEIGHT;
 			scrollRect = new Rectangle(0, 0, WIDTH, HEIGHT);
 			var mid:Function = function(d:DisplayObject):void{
 				if(d) d.x = ((WIDTH - d.width) * 0.5) >> 0;
@@ -551,6 +568,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 				if(playerConsumedMenu) playerConsumedMenu.setWidth(WIDTH);
 				if(titleMenu) titleMenu.setWidth(WIDTH);
 				if(dialog) dialog.x = WIDTH * 0.5;
+				placeVertical();
 				if(transition) transition.fitView();
 				if(sleep) sleep.fitView();
 				if(instructions) instructions.x = ((WIDTH - MIN_WIDTH) * 0.5) >> 0;
@@ -558,14 +576,23 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 				if(player && player.brain is PlayerBrain) (player.brain as PlayerBrain).fitView();
 				// the level
 				if(renderer){
-					if(renderer.blockRect) renderer.blockRect.width = WIDTH;
-					if(renderer.camera) renderer.camera.viewWidth = WIDTH;
+					if(renderer.blockRect){
+						renderer.blockRect.width = WIDTH;
+						renderer.blockRect.height = HEIGHT - Console.HEIGHT;
+					}
+					if(renderer.camera){
+						renderer.camera.viewWidth = WIDTH;
+						renderer.camera.viewHeight = HEIGHT - Console.HEIGHT;
+					}
 					// jump to the new position, panning there would show the edge of what is drawn
 					renderer.snapCamera = true;
 				}
 				if(mapTileManager){
 					mapTileManager.viewWidth = WIDTH;
 					mapTileManager.tilesWidth = Math.ceil(WIDTH * INV_SCALE);
+					mapTileManager.viewHeight = HEIGHT;
+					mapTileManager.tilesHeight = Math.ceil(HEIGHT * INV_SCALE);
+					if(lightMap) lightMap.fitView();
 					mapTileManager.refit = true;
 				}
 				// the level is only drawn while the game is running, draw it now if it is on show
@@ -588,18 +615,99 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			var tall:Boolean = touch && stage.stageHeight > stage.stageWidth;
 			var turned:Boolean = tall != portrait;
 			portrait = tall;
-			resizeView((!portrait && UserData.settings.wideView) ? widthFor(stage) : MIN_WIDTH, turned);
+			var s:Number, tallView:Number = MIN_HEIGHT;
+			if(portrait){
+				// the picture is as wide as the screen and as tall as fits above the row of controls
+				s = Math.min(stage.stageWidth / MIN_WIDTH, stage.stageHeight / (MIN_HEIGHT + PAD_HEIGHT));
+				if(UserData.settings.wholeScale && s >= 1) s = Math.floor(s);
+				if(s > 0){
+					tallView = Math.floor(stage.stageHeight / s) - PAD_HEIGHT;
+					tallView -= tallView % 2;
+					if(tallView < MIN_HEIGHT) tallView = MIN_HEIGHT;
+					if(tallView > MAX_HEIGHT) tallView = MAX_HEIGHT;
+				}
+			}
+			resizeView((!portrait && UserData.settings.wideView) ? widthFor(stage) : MIN_WIDTH, tallView, turned);
 			var full:Number = HEIGHT + (portrait ? PAD_HEIGHT : 0);
-			var s:Number = Math.min(stage.stageWidth / WIDTH, stage.stageHeight / full);
+			s = Math.min(stage.stageWidth / WIDTH, stage.stageHeight / full);
 			if(!(s > 0)) s = 2;
 			// whole number scales keep every pixel the same size
 			if(UserData.settings.wholeScale && s >= 1) s = Math.floor(s);
 			scaleX = scaleY = s;
 			x = Math.round((stage.stageWidth - WIDTH * s) * 0.5);
-			// upright the picture goes near the top, clear of a camera hole, and thumbs get the space below
-			y = Math.round((stage.stageHeight - full * s) * (portrait ? 0.12 : 0.5));
+			y = Math.round((stage.stageHeight - full * s) * 0.5);
 			layoutButtons();
 			applySmoothing();
+		}
+		
+		/* Sets how far down everything sits that is laid out from the top, middle or bottom of the view */
+		public function placeVertical():void{
+			try{
+				var top:int = viewTop;
+				if(titleGfx) titleGfx.y = top;
+				if(titlePressMenuText) titlePressMenuText.y = top + (MIN_HEIGHT * 0.5) + 10;
+				if(focusPrompt) focusPrompt.y = top;
+				if(console) console.y = CONSOLE_Y;
+				// the bars above the console move together
+				if(playerHealthBar){
+					var dy:Number = (CONSOLE_Y - 22) - playerHealthBar.y;
+					if(dy != 0){
+						var bars:Array = [playerHealthBar, minionHealthBar, playerXpBar, playerActionBar, enemyHealthBar];
+						for(var i:int = 0; i < bars.length; i++) if(bars[i]) bars[i].y += dy;
+					}
+				}
+				if(fpsText) fpsText.y = HEIGHT - (fpsText.height + 2);
+				if(menuCarousel) menuCarousel.y = top;
+				if(dialog) dialog.y = HEIGHT * 0.5;
+				if(instructions) instructions.y = top;
+			} catch(e:Error){
+				trace("place vertical: " + e);
+			}
+		}
+		
+		/* The on-screen joystick, drawn in the plain boxed style of the game's own buttons. It works the
+		 * same swipe controls as a finger anywhere else on the screen: push it the way a swipe would go */
+		private function createStick():void{
+			stick = new Sprite();
+			stick.x = STICK_X;
+			stick.y = STICK_Y;
+			stick.graphics.lineStyle(2, 0xFFFFFF);
+			stick.graphics.beginFill(0x000000);
+			stick.graphics.drawCircle(0, 0, STICK_RADIUS);
+			stick.graphics.endFill();
+			// a mark for each way it can be pushed
+			stick.graphics.lineStyle(2, 0x999999);
+			var d:Number = STICK_RADIUS - 9;
+			stick.graphics.moveTo(-4, -d + 4); stick.graphics.lineTo(0, -d); stick.graphics.lineTo(4, -d + 4);
+			stick.graphics.moveTo(-4, d - 4); stick.graphics.lineTo(0, d); stick.graphics.lineTo(4, d - 4);
+			stick.graphics.moveTo(-d + 4, -4); stick.graphics.lineTo(-d, 0); stick.graphics.lineTo(-d + 4, 4);
+			stick.graphics.moveTo(d - 4, -4); stick.graphics.lineTo(d, 0); stick.graphics.lineTo(d - 4, 4);
+			stickKnob = new Shape();
+			stickKnob.graphics.lineStyle(2, 0xFFFFFF);
+			stickKnob.graphics.beginFill(0x666666);
+			stickKnob.graphics.drawCircle(0, 0, STICK_KNOB);
+			stickKnob.graphics.endFill();
+			stick.addChild(stickKnob);
+		}
+		
+		/* Moves the joystick's knob under the finger holding it, or back to the middle */
+		private function updateStick():void{
+			if(!stick || !stickKnob) return;
+			if(!mousePressed) stickHeld = false;
+			if(stickHeld && stick.parent){
+				var vx:Number = stick.mouseX;
+				var vy:Number = stick.mouseY;
+				var len:Number = Math.sqrt(vx * vx + vy * vy);
+				var reach:Number = STICK_RADIUS - STICK_KNOB;
+				if(len > reach){
+					vx *= reach / len;
+					vy *= reach / len;
+				}
+				stickKnob.x = vx;
+				stickKnob.y = vy;
+			} else {
+				stickKnob.x = stickKnob.y = 0;
+			}
 		}
 		
 		/* Puts the on-screen buttons where they belong: down the right hand side of the picture, with the
@@ -616,13 +724,16 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 					touchPad.scaleX = touchPad.scaleY = scaleX;
 					touchPad.x = x;
 					touchPad.y = y + HEIGHT * scaleY;
-					list = [missileButton, disarmButton, searchButton, menuButton];
-					var gap:Number = (WIDTH - list.length * w) / (list.length + 1);
+					// the joystick on the left, the buttons two by two on the right
+					if(!stick) createStick();
+					if(stick.parent != touchPad) touchPad.addChild(stick);
+					list = [searchButton, menuButton, missileButton, disarmButton];
+					var top:int = Math.round(STICK_Y - (h * 2 + 8) * 0.5);
 					for(j = 0; j < list.length; j++){
 						b = list[j];
 						if(b.parent != touchPad) touchPad.addChild(b);
-						b.x = Math.round(gap + j * (w + gap));
-						b.y = Math.round((PAD_HEIGHT - h) * 0.5);
+						b.x = WIDTH - 10 - (2 - (j % 2)) * w - (1 - (j % 2)) * 8;
+						b.y = top + (j >> 1) * (h + 8);
 					}
 				} else {
 					list = [menuButton, disarmButton, searchButton];
@@ -773,9 +884,9 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			
 			if(!menuCarousel){
 				menuCarousel = new MenuCarousel();
-				gameMenu = new GameMenu(WIDTH, CONSOLE_Y, this);
-				deathMenu = new DeathMenu(WIDTH, CONSOLE_Y, this);
-				playerConsumedMenu = new PlayerConsumedMenu(WIDTH, CONSOLE_Y, this);
+				gameMenu = new GameMenu(WIDTH, MIN_HEIGHT - Console.HEIGHT, this);
+				deathMenu = new DeathMenu(WIDTH, MIN_HEIGHT - Console.HEIGHT, this);
+				playerConsumedMenu = new PlayerConsumedMenu(WIDTH, MIN_HEIGHT - Console.HEIGHT, this);
 				titleMenu = new TitleMenu(gameMenu);
 				menuCarousel.addMenu(gameMenu);
 				menuCarousel.addMenu(deathMenu);
@@ -829,6 +940,8 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 				stage.addEventListener(Event.DEACTIVATE, onFocusLost);
 				stage.addEventListener(Event.ACTIVATE, onFocus);
 			}
+			
+			placeVertical();
 			
 			// CREATE FIRST LEVEL =================================================================
 			if(state == GAME || state == MENU){
@@ -1698,14 +1811,18 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			pressMenuText.text = "press menu " + (MOBILE ? "button" : "key") + (firstInstructions ? " to play" : " to resume");
 			mc.addChild(pressMenuText);
 			pressMenuText.x = (MIN_WIDTH * 0.5 - pressMenuText.width * 0.5) >> 0;
-			pressMenuText.y = HEIGHT - (pressMenuText.height + 2);
+			pressMenuText.y = MIN_HEIGHT - (pressMenuText.height + 2);
 			menuText.y = pressMenuText.y - (menuText.height + 5);
 			mc.x = ((WIDTH - MIN_WIDTH) * 0.5) >> 0;
 			// cover the wider sides of the view, which the 320 wide splash does not reach - as far as
 			// the view can ever go, it may change width while this is up
 			mc.graphics.beginFill(0x0);
-			mc.graphics.drawRect(-MAX_WIDTH, 0, MAX_WIDTH, HEIGHT);
-			mc.graphics.drawRect(MIN_WIDTH, 0, MAX_WIDTH, HEIGHT);
+			mc.graphics.drawRect(-MAX_WIDTH, -MAX_HEIGHT, MAX_WIDTH, MAX_HEIGHT * 2);
+			mc.graphics.drawRect(MIN_WIDTH, -MAX_HEIGHT, MAX_WIDTH, MAX_HEIGHT * 2);
+			// and above and below it in a taller view
+			mc.graphics.drawRect(0, -MAX_HEIGHT, MIN_WIDTH, MAX_HEIGHT);
+			mc.graphics.drawRect(0, MIN_HEIGHT, MIN_WIDTH, MAX_HEIGHT);
+			mc.y = viewTop;
 			mc.graphics.endFill();
 instructions = mc;
 			instructionsHolder.addChild(instructions);
@@ -1727,7 +1844,8 @@ instructions = mc;
 clickToPlayText.text = (MOBILE ? "tap" : "click") + " to play";
 			clickToPlayText.bitmapData.colorTransform(clickToPlayText.bitmapData.rect, RED_COL);
 			focusPrompt.addChild(clickToPlayText);
-			clickToPlayText.y = (HEIGHT * 0.5) + 10;
+			clickToPlayText.y = (MIN_HEIGHT * 0.5) + 10;
+			focusPrompt.y = viewTop;
 			
 			if(UserData.settings.playerConsumed){
 				clickToPlayText.text = (MOBILE ? "tap" : "click") + " to not play";
@@ -1740,7 +1858,7 @@ clickToPlayText.text = (MOBILE ? "tap" : "click") + " to play";
 		public function getTitleGfx():Sprite{
 			var sprite:Sprite = new Sprite();
 			sprite.graphics.beginFill(0x0);
-			sprite.graphics.drawRect(0, 0, MAX_WIDTH, HEIGHT);
+			sprite.graphics.drawRect(0, -MAX_HEIGHT, MAX_WIDTH, MAX_HEIGHT * 2);
 			var titleB:Bitmap;
 			if(UserData.settings.playerConsumed){
 				titleB = new library.BannerFailB();
@@ -1750,7 +1868,7 @@ clickToPlayText.text = (MOBILE ? "tap" : "click") + " to play";
 				titleB = new library.BannerB();
 			}
 			sprite.addChild(titleB);
-			titleB.y = HEIGHT * 0.5 - titleB.height * 0.5;
+			titleB.y = MIN_HEIGHT * 0.5 - titleB.height * 0.5;
 			titleB.scaleX = titleB.scaleY = 0.5;
 			titleB.x = ((WIDTH - titleB.width) * 0.5) >> 0;
 			return sprite;
@@ -1832,13 +1950,26 @@ clickToPlayText.text = (MOBILE ? "tap" : "click") + " to play";
 			mouseSwipeSent = 0;
 			mousePressed = true;
 			lastMouseX = mouseDownX = mouseX;
-			lastMouseY = mouseDownY = mouseY;
+			lastMouseY = mouseDownY = mouseY;
+			// a touch on the joystick is a swipe that began at its middle
+			stickHeld = false;
+			if(portrait && stick && stick.parent && touchPad && touchPad.parent){
+				var sx:Number = stick.mouseX;
+				var sy:Number = stick.mouseY;
+				if(sx * sx + sy * sy <= (STICK_RADIUS + 10) * (STICK_RADIUS + 10)){
+					stickHeld = true;
+					mouseDownX = mouseX - sx;
+					mouseDownY = mouseY - sy;
+				}
+			}
+			updateStick();
 			
 			mousePressedCount = actualFrameCount;
 		}
 		
-		private function mouseUp(e:MouseEvent = null):void{
-			mousePressed = false;
+		private function mouseUp(e:MouseEvent = null):void{
+			mousePressed = false;
+			updateStick();
 			mouseReleasedCount = actualFrameCount;
 			// this is how you bypass security restrictions on method calls that require a MouseEvent to validate
 			//if(Boolean(UIManager.mousePressedCallback)){
@@ -1896,6 +2027,7 @@ clickToPlayText.text = (MOBILE ? "tap" : "click") + " to play";
 		private function mouseMove(e:MouseEvent):void{
 			if(hideMouseFrames >= HIDE_MOUSE_FRAMES) Mouse.show();
 			hideMouseFrames = 0;
+			if(stickHeld) updateStick();
 		}
 		
 		public function menuToggle():void{

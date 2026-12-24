@@ -55,7 +55,7 @@ package com.robotacid.engine {
 			addChild(prompt);
 			graphics.beginFill(0);
 			// as wide as the view can get, it may change width
-			graphics.drawRect(0, 0, Game.MAX_WIDTH, Game.HEIGHT);
+			graphics.drawRect(0, 0, Game.MAX_WIDTH, Game.MAX_HEIGHT);
 			textBox.text = currentStr;
 		}
 
@@ -63,6 +63,7 @@ package com.robotacid.engine {
 		public function fitView():void{
 			textBox.setSize(Game.WIDTH, Game.HEIGHT);
 			prompt.setSize(Game.WIDTH - 10, 11);
+			prompt.y = Game.HEIGHT - (prompt.height + 5);
 		}
 
 		public function main():void{

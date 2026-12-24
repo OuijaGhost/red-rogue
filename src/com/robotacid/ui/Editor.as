@@ -47,7 +47,7 @@ package com.robotacid.ui {
 			this.renderer = renderer;
 			highlight = new BitmapData(Game.SCALE, Game.SCALE, true, 0xFFFFFFFF);
 			highlight.fillRect(new Rectangle(1, 1, Game.SCALE-2, Game.SCALE-2), 0x0);
-			bitmap = new Bitmap(new BitmapData(Game.MAX_WIDTH, Game.HEIGHT - Console.HEIGHT, true, 0x0));
+			bitmap = new Bitmap(new BitmapData(Game.MAX_WIDTH, Game.MAX_HEIGHT - Console.HEIGHT, true, 0x0));
 			bitmapData = bitmap.bitmapData;
 			topLeft = new Pixel();
 			bottomRight = new Pixel();

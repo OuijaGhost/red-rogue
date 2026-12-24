@@ -106,6 +106,13 @@
 			
 		}
 		
+		/* The view changed size: the area that fades back to darkness has to cover it */
+		public function fitView():void{
+			if(!blockMap || !rect) return;
+			rect = new Rectangle(0, 0, game.mapTileManager.tilesWidth + game.mapTileManager.borderX[game.mapTileManager.masterLayer] * 2, game.mapTileManager.tilesHeight + game.mapTileManager.borderY[game.mapTileManager.masterLayer] * 2);
+			fadeImage = new BitmapData(rect.width, rect.height, true, FADE_STEP);
+		}
+		
 		public function main():void{
 			
 			//bitmap.visible = false;

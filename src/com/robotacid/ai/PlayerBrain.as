@@ -20,7 +20,8 @@
 		public function PlayerBrain(char:Character, leader:Character = null) {
 			super(char, PLAYER, leader);
 			// as wide as the view can get - only a Game.WIDTH wide window of the game is ever shown
-			confusionOverlay = new Bitmap(new BitmapData(Game.MAX_WIDTH, Game.HEIGHT, true, 0x0));
+			confusionOverlay = new Bitmap(new BitmapData(Game.MAX_WIDTH, Game.MAX_HEIGHT, true, 0x0));
+			fitView();
 			fitView();
 		}
 

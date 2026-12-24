@@ -426,7 +426,7 @@ public var tilesHeight:int;
 					}
 					if(scrollY){
 						// scroll up - adding above, destroying below, canvas moving down
-						if(canvasMapY > lastCanvasMapY){
+						if(canvasMapY > lastCanvasMapY || refit){
 							if(mapRowsIndex[0] > 0 && mapRowsIndex[0] > -canvasMapY - borderY[i]){
 								diff = mapRowsIndex[0] - ( -canvasMapY - borderY[i]);
 								while(diff > 0){
@@ -456,7 +456,7 @@ public var tilesHeight:int;
 							}
 						}
 						// scroll down - adding below, destroying above, canvas moving up
-						if(canvasMapY < lastCanvasMapY){
+						if(canvasMapY < lastCanvasMapY || refit){
 							if(mapRowsIndex[mapRowsIndex.length-1] < height-1 && mapRowsIndex[mapRowsIndex.length-1] < -canvasMapY + tilesHeight + borderY[i]){
 								diff = (-canvasMapY + tilesHeight + borderY[i]) - mapRowsIndex[mapRowsIndex.length-1];
 								while(diff > 0){
