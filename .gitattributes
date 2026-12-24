@@ -4,3 +4,6 @@ build.sh text eol=lf
 launch/*.py text eol=lf
 launch/steam-input/*.vdf text eol=lf
 .github/** text eol=lf
+air/*.sh text eol=lf
+launch/web/*.sh text eol=lf
+launch/web/*.py text eol=lf
