@@ -195,7 +195,7 @@
 			maskShape.graphics.endFill();
 			mask = maskShape;
 			
-			var helpWidth:Number = Game.WIDTH - (Game.MOBILE ? 32 : 0);
+			var helpWidth:Number = Game.WIDTH - Game.buttonSpace;
 			help = new TextBox(helpWidth, 36, BACKGROUND_COL, BORDER_COL);
 			
 			// create TextBoxes to render the current state of the menu
@@ -295,7 +295,7 @@
 			maskShape.graphics.beginFill(0xFF0000);
 			maskShape.graphics.drawRect(0, 0, _width, _height);
 			maskShape.graphics.endFill();
-			help.setSize(Game.WIDTH - (Game.MOBILE ? 32 : 0), 36);
+			help.setSize(Game.WIDTH - Game.buttonSpace, 36);
 			textHolder.x = (-LIST_WIDTH * 0.5 + _width * 0.5) >> 0;
 			selectionWindow.x = -selectionWindow.width * 0.5 + _width * 0.5;
 			selectionCopyBitmap.x = selectionWindow.x;

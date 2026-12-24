@@ -97,6 +97,12 @@
 		// the on-screen buttons of the mobile version on a touch screen in a web page (-Ptouch=1): unlike
 		// the mobile app, the game still fits itself to the window there
 		public static var touch:Boolean = false;
+		// how much larger the on-screen buttons are drawn there, to be easy to hit with a finger
+		public static const TOUCH_BUTTON_SCALE:int = 2;
+		/* The room the on-screen menu button takes at the top right, which the menu's help text leaves clear */
+		public static function get buttonSpace():Number{
+			return MOBILE ? 32 * (touch ? TOUCH_BUTTON_SCALE : 1) : 0;
+		}
 		
 		public static var game:Game;
 		public static var renderer:Renderer;
@@ -729,6 +735,7 @@ var s:Number = Math.min(stage.stageWidth / WIDTH, stage.stageHeight / HEIGHT);
 			}
 			addChild(menuCarousel);
 			
+			var j:int;
 			if(MOBILE){
 				menuButton = new MenuButton();
 				addChild(menuButton);
@@ -743,10 +750,13 @@ var s:Number = Math.min(stage.stageWidth / WIDTH, stage.stageHeight / HEIGHT);
 				disarmButton.setId(IconButton.DISARM);
 				addChild(disarmButton);
 				disarmButton.initHotKey(gameMenu);
+				var buttons:Array = [menuButton, disarmButton, searchButton, missileButton];
+				if(touch){
+					for(j = 0; j < buttons.length; j++) buttons[j].scaleX = buttons[j].scaleY = TOUCH_BUTTON_SCALE;
+				}
 				var w:int = menuButton.width;
 				var h:int = menuButton.height;
-				var buttons:Array = [menuButton, disarmButton, searchButton, missileButton];
-				for (var j:int = 0; j < buttons.length; j++) {
+				for (j = 0; j < buttons.length; j++) {
 					var b:MovieClip = buttons[j];
 					b.x = WIDTH - w;
 					b.y = j * (5 + h);
