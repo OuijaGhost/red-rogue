@@ -123,7 +123,8 @@ exact downloads and steps.
 - The game's own controller menu needs a player that reports controllers to the game.
   Ruffle does not, so under Ruffle the launchers and the Steam layout do the mapping.
   The standalone program does, but it has not been tried with a real controller yet.
-- The Android app is built but has not been tried on a phone yet.
+- The Android app runs (tried on a Pixel 7) but works the phone hard: it keeps about three
+  processor cores busy in a level, because the picture is scaled up in software.
 - An iPhone app. The AIR SDK can make one, but only on a Mac with an Apple developer account.
 
 ## Licence
