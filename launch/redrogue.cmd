@@ -25,7 +25,8 @@ rem and menus in place of keys.
 rem run in a minimised window: this script has to stay open until the game closes
 if not defined REDROGUE_MIN (
 	set "REDROGUE_MIN=1"
-	start "Red Rogue" /min "%~f0" %*
+	rem cmd /c, so that the minimised window closes when the game does
+	start "Red Rogue" /min cmd /c ""%~f0" %*"
 	exit /b
 )
 setlocal
