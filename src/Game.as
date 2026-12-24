@@ -384,12 +384,24 @@
 				fitStage();
 			}
 			stage.quality = StageQuality.LOW;
+			// no player menu on right click (play, rewind, quality...) - what the game offers is in its own options
+			hidePlayerMenu(stage);
 			
 			// GAME INIT
 			
 			init();
 		}
 		
+		/* Takes away the player's own right click menu. Listening for the right click is what stops the menu
+		 * opening; hiding the default items covers players that open one anyway */
+		public static function hidePlayerMenu(stage:Stage):void{
+			try{
+				stage.showDefaultContextMenu = false;
+				stage.addEventListener("rightClick", ignoreRightClick);
+			} catch(e:Error){}
+		}
+		private static function ignoreRightClick(e:Event):void{}
+
 		/* Chooses how wide the view is from the shape of the window: 4:3 gives the original
 		 * 320 pixels, wider windows show more of the level, up to 16:9.
 		 *

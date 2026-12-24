@@ -63,6 +63,7 @@
 			loaderInfo.removeEventListener(ProgressEvent.PROGRESS, progress);
 			var mainClass:Class = getDefinitionByName("Game") as Class;
 			mainClass["fitView"](stage);
+			mainClass["hidePlayerMenu"](stage);
 			var game:* = new mainClass();
 			game.forceFocus = focusPrompt;
 			addChild(game as DisplayObject);

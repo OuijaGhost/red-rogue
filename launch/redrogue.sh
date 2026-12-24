@@ -8,6 +8,10 @@
 # Ruffle is looked for next to this script, then on the PATH. Set RUFFLE to use another.
 # Set REDROGUE_WINDOWED=1 to play in a window.
 #
+# Saves and settings are kept in the "saves" folder next to this script (the file is
+# saves/localhost/red_rogue.sol), so copying the whole folder takes them along.
+# Set REDROGUE_SAVES to keep them somewhere else.
+#
 # Controller: d-pad moves, A opens the menu (so does Start), and the other buttons are
 # the hot keys. Ruffle does not map sticks. On a Steam Deck the layout in
 # launch/steam-input does (install-steamdeck.sh installs it): it turns the sticks, d-pad
@@ -44,6 +48,17 @@ fi
 
 # the arrow keys always move, whatever keys the player has chosen in the game.
 # the rest are the game's default keys: space is the menu, f z x c v m 1 2 are hot keys
+saves=${REDROGUE_SAVES:-$here/saves}
+if mkdir -p "$saves/localhost" 2>/dev/null && [ -w "$saves/localhost" ]; then
+	# bring along a save made before the saves folder existed, from where Ruffle kept it
+	if [ ! -f "$saves/localhost/red_rogue.sol" ]; then
+		swfdir=$(cd "$(dirname "$swf")" && pwd)
+		old="${XDG_DATA_HOME:-$HOME/.local/share}/ruffle/SharedObjects/localhost$swfdir/$(basename "$swf")/red_rogue.sol"
+		if [ -f "$old" ]; then cp "$old" "$saves/localhost/red_rogue.sol"; fi
+	fi
+	set -- "$@" --save-directory "$saves"
+fi
+
 # which controller button sits on which key (key code:name), for the game's prompts
 pad=${REDROGUE_PAD:-}
 if [ -z "$pad" ]; then

@@ -51,7 +51,7 @@ package {
 		public static function push(settingsOnly:Boolean = false):void{
 			if(disabled) return;
 			
-			var sharedObject:SharedObject = SharedObject.getLocal("red_rogue");
+			var sharedObject:SharedObject = SharedObject.getLocal("red_rogue", "/");
 			// SharedObject.data has a nasty habit of writing direct to the file
 			// even when you're not asking it to. So we offload into a ByteArray instead.
 			settingsBytes = new ByteArray();
@@ -76,7 +76,16 @@ package {
 		public static function pull():void{
 			if(disabled) return;
 			
-			var sharedObject:SharedObject = SharedObject.getLocal("red_rogue");
+			// the save is kept at "/" so that it does not depend on the folder the game is run from.
+			// saves made before this are in a place named after that folder - they are read once
+			// from there, and the next save puts them in the new place
+			var sharedObject:SharedObject = SharedObject.getLocal("red_rogue", "/");
+			if(!sharedObject.data.settingsBytes && !sharedObject.data.gameStateBytes){
+				try{
+					var oldSharedObject:SharedObject = SharedObject.getLocal("red_rogue");
+					if(oldSharedObject.data.settingsBytes || oldSharedObject.data.gameStateBytes) sharedObject = oldSharedObject;
+				} catch(e:Error){}
+			}
 			
 			// comment out the following blocks to flush save state bugs
 			
