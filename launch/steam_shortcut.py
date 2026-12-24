@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Adds Red Rogue to Steam as a non-Steam game, keeping every shortcut that is already there.
 
-    steam_shortcut.py <launcher> [--art <folder>] [--layout <file>] [--steam <folder>] [--dry-run]
+    steam_shortcut.py <launcher> [--art <folder>] [--layout <file>]... [--steam <folder>] [--dry-run]
 
 <launcher> is redrogue.sh. --art names a folder that may hold redrogue_p.png (cover),
 redrogue_header.png, redrogue_hero.png, redrogue_logo.png and redrogue_icon.png.
---layout names a Steam Deck controller layout (steam-input/controller_neptune_red_rogue.vdf)
-to use for the shortcut; a layout already chosen for it in Steam is left alone.
+--layout names a Steam controller layout from steam-input/ to use for the shortcut, and can be
+given once for each kind of controller (Steam Deck, Xbox, PlayStation); a layout already chosen
+for it in Steam is left alone.
 
 Steam must not be running: it writes its own copy of the shortcut list when it closes.
 The old list is copied to shortcuts.vdf.bak-<time> before anything is written, and the file
@@ -73,8 +74,15 @@ def set_layout(steam, layout, dry):
     if not dry:
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copyfile(layout, dst)
+    # the layout says which kind of controller it is for; Steam keeps one list of choices for each kind
+    kind = "controller_neptune"
+    for line in open(layout, encoding="utf-8"):
+        parts = line.split('"')
+        if len(parts) >= 4 and parts[1] == "controller_type":
+            kind = parts[3]
+            break
     pattern = os.path.join(steam, "steamapps", "common", "Steam Controller Configs", "*", "config",
-                           "configset_controller_neptune.vdf")
+                           "configset_%s.vdf" % kind)
     for path in glob.glob(pattern):
         text = open(path, encoding="utf-8").read()
         if '"%s"' % NAME.lower() in text.lower():
@@ -97,7 +105,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("launcher")
     ap.add_argument("--art")
-    ap.add_argument("--layout")
+    ap.add_argument("--layout", action="append", default=[])
     ap.add_argument("--steam", default=os.path.expanduser("~/.steam/steam"))
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
@@ -178,11 +186,11 @@ def main():
                 os.makedirs(grid, exist_ok=True)
                 shutil.copyfile(src, dst)
 
-    if a.layout:
-        if os.path.isfile(a.layout):
-            set_layout(a.steam, a.layout, a.dry_run)
+    for layout in a.layout:
+        if os.path.isfile(layout):
+            set_layout(a.steam, layout, a.dry_run)
         else:
-            print("layout not found:", a.layout)
+            print("layout not found:", layout)
 
     print("dry run, nothing written" if a.dry_run else "done")
 

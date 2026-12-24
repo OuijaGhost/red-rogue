@@ -16,7 +16,7 @@ the sound and the rules of the game are the author's and are not changed.
   this off; "sharp pixels" scales by whole numbers and "smooth scaling" softens the
   stretched picture.
 - **Controllers.** Launchers map a controller's d-pad and buttons to the game's keys, and
-  a Steam Deck layout adds the sticks, back buttons and a mouse pad.
+  Steam layouts for the Steam Deck, Xbox and PlayStation controllers add the sticks.
 - **Button names.** With a controller the prompts and menus name buttons ("search (X)").
 - **No Flash leftovers.** The game starts without "click to play" and the player's
   right-click menu is gone.
@@ -53,9 +53,12 @@ The launchers start fullscreen. Set `REDROGUE_WINDOWED=1` to play in a window.
 Walk into monsters to attack. Press up to collect and read, down to leave a level.
 In menus, right chooses and left goes back. Keys can be changed in the game's options.
 
-Ruffle itself only passes on a controller's d-pad and buttons. Sticks work on a Steam
-Deck, or with any controller through Steam's controller settings, where the layout in
-`launch/steam-input` turns them into keys.
+Ruffle itself only passes on a controller's d-pad and buttons, in every version so far,
+so sticks need Steam: add the game to Steam as a non-Steam game and Steam turns the sticks
+into keys. `launch/steam-input` has a layout for the Steam Deck and for Xbox 360, Xbox,
+Xbox Elite, PS4, PS5 and DualSense Edge controllers, and the installer puts them in place.
+On those, the left stick moves, clicking it is hot key 9, and the right stick (or the
+PlayStation touchpad) is the mouse. Without Steam, use the d-pad.
 
 ## Saves
 
