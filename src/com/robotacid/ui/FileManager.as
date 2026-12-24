@@ -64,19 +64,23 @@ package com.robotacid.ui {
 			return air ? "documents/red rogue" : "the files folder next to the game";
 		}
 		
-		/* Under AIR: writes the file to "Red Rogue" in the Documents folder */
+		/* Under AIR: writes the file to "Red Rogue" in the Documents folder. A phone may not let an app
+		 * write there, so the app's own storage is tried next */
 		private static function writeNative(bytes:ByteArray, fileName:String):Boolean{
-			try{
-				var FileClass:Class = getDefinitionByName("flash.filesystem.File") as Class;
-				var StreamClass:Class = getDefinitionByName("flash.filesystem.FileStream") as Class;
-				var folder:* = FileClass["documentsDirectory"].resolvePath("Red Rogue");
-				folder.createDirectory();
-				var stream:* = new StreamClass();
-				stream.open(folder.resolvePath(fileName), "write");
-				stream.writeBytes(bytes);
-				stream.close();
-				return true;
-			} catch(e:Error){}
+			var places:Array = ["documentsDirectory", "applicationStorageDirectory"];
+			for(var i:int = 0; i < places.length; i++){
+				try{
+					var FileClass:Class = getDefinitionByName("flash.filesystem.File") as Class;
+					var StreamClass:Class = getDefinitionByName("flash.filesystem.FileStream") as Class;
+					var folder:* = FileClass[places[i]].resolvePath("Red Rogue");
+					folder.createDirectory();
+					var stream:* = new StreamClass();
+					stream.open(folder.resolvePath(fileName), "write");
+					stream.writeBytes(bytes);
+					stream.close();
+					return true;
+				} catch(e:Error){}
+			}
 			return false;
 		}
 		

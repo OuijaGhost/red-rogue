@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Describes Red Rogue to Adobe AIR as an Android app (see build-android.sh).
+     The game turns on its on-screen buttons by itself when it finds it is on a phone. -->
+<application xmlns="http://ns.adobe.com/air/application/51.0">
+	<id>net.redrogue.RedRogue</id>
+	<filename>RedRogue</filename>
+	<name>Red Rogue</name>
+	<versionNumber>1.1.0</versionNumber>
+	<copyright>Aaron Steed, sound by Nathan Gallardo</copyright>
+	<initialWindow>
+		<content>game.swf</content>
+		<visible>true</visible>
+		<fullScreen>true</fullScreen>
+		<aspectRatio>landscape</aspectRatio>
+		<autoOrients>true</autoOrients>
+		<renderMode>direct</renderMode>
+	</initialWindow>
+	<icon>
+		<image36x36>icons/icon36.png</image36x36>
+		<image48x48>icons/icon48.png</image48x48>
+		<image72x72>icons/icon72.png</image72x72>
+		<image96x96>icons/icon96.png</image96x96>
+		<image144x144>icons/icon144.png</image144x144>
+		<image192x192>icons/icon192.png</image192x192>
+	</icon>
+	<android>
+		<manifestAdditions><![CDATA[
+			<manifest android:installLocation="auto">
+				<uses-permission android:name="android.permission.WAKE_LOCK"/>
+				<uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+				<uses-feature android:name="android.hardware.gamepad" android:required="false"/>
+			</manifest>
+		]]></manifestAdditions>
+	</android>
+</application>

@@ -416,6 +416,14 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 				if(FileManager.air){
 					autoStart = true;
 					FileManager.sentCallback = fileSent;
+					// as an app on a phone or tablet: the on-screen buttons, and the screen stays on
+					var os:String = Capabilities.version.substr(0, 3);
+					if(os == "AND" || os == "IOS"){
+						MOBILE = touch = true;
+						try{
+							(getDefinitionByName("flash.desktop.NativeApplication") as Class)["nativeApplication"].systemIdleMode = "keepAwake";
+						} catch(e:Error){}
+					}
 					// words after the program's name on a command line: "RedRogue windowed"
 					try{
 						(getDefinitionByName("flash.desktop.NativeApplication") as Class)["nativeApplication"].addEventListener("invoke", airInvoked);

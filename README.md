@@ -40,6 +40,7 @@ You need the built game (`game.swf`, see Building) and the Ruffle desktop player
 | Linux without Steam | `launch/redrogue.sh` |
 | Windows | Put `game.swf` and `ruffle.exe` next to `launch/redrogue.cmd` and double-click it. |
 | Windows, standalone | Build it with `air/build-air.sh` (see Building) and run `RedRogue.exe`. It starts fullscreen; `RedRogue windowed` starts in a window. |
+| Android | Build the app with `air/build-android.sh` (see Building) and install the `.apk`. It shows the on-screen buttons by itself. |
 | Browser | Serve `launch/web/index.html` with `game.swf` next to it. For a folder that needs no internet, run `launch/web/make-bundle.sh` with Ruffle's web-selfhosted zip, then `python serve.py` in the folder it makes. |
 | Phone or tablet | Run `python serve.py --lan` in that folder and open the address it prints in the phone's browser. On a touch screen the game shows its on-screen buttons. |
 
@@ -108,6 +109,12 @@ free licence shows an AIR splash screen as the program starts.
 AIR_HOME=/path/to/AIRSDK ./air/build-air.sh bin/game.swf out/RedRogue
 ```
 
+The Android app also needs the Android SDK (platform and build tools):
+
+```sh
+AIR_HOME=/path/to/AIRSDK ANDROID_HOME=/path/to/Android/Sdk ./air/build-android.sh bin/game.swf out/RedRogue.apk
+```
+
 Every push is built by GitHub Actions (`.github/workflows/build.yml`), which shows the
 exact downloads and steps.
 
@@ -116,7 +123,8 @@ exact downloads and steps.
 - The game's own controller menu needs a player that reports controllers to the game.
   Ruffle does not, so under Ruffle the launchers and the Steam layout do the mapping.
   The standalone program does, but it has not been tried with a real controller yet.
-- An Android build.
+- The Android app is built but has not been tried on a phone yet.
+- An iPhone app. The AIR SDK can make one, but only on a Mac with an Apple developer account.
 
 ## Licence
 
