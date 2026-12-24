@@ -94,6 +94,9 @@
 		public static const ONLINE:Boolean = true;
 		public static const CLEAR_SAVE:Boolean = false;
 		public static var MOBILE:Boolean = false;
+		// the on-screen buttons of the mobile version on a touch screen in a web page (-Ptouch=1): unlike
+		// the mobile app, the game still fits itself to the window there
+		public static var touch:Boolean = false;
 		
 		public static var game:Game;
 		public static var renderer:Renderer;
@@ -395,6 +398,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 					var launchParams:Object = stage.loaderInfo.parameters;
 					autoStart = launchParams.autostart == "1";
 					debugStart = launchParams.debug == "1";
+					if(launchParams.touch == "1") MOBILE = touch = true;
 					// the launcher writes screenshots, logs and so on to a folder itself
 					FileManager.sendToLauncher = launchParams.files == "1";
 					FileManager.sentCallback = fileSent;
@@ -415,7 +419,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			
 			// GRAPHICS INIT
 			
-			if(MOBILE){
+			if(MOBILE && !touch){
 				scaleX = scaleY = 2;
 			} else {
 				scrollRect = new Rectangle(0, 0, WIDTH, HEIGHT);
@@ -504,7 +508,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 		 * a WIDTH wide window, so nothing the level's objects hold on to has to be replaced. What is
 		 * left is to move or re-make the things laid out from the edges or the middle of the view */
 		public function resizeView(n:Number):void{
-			if(MOBILE || n == WIDTH) return;
+			if((MOBILE && !touch) || n == WIDTH) return;
 			WIDTH = n;
 			scrollRect = new Rectangle(0, 0, WIDTH, HEIGHT);
 			var mid:Function = function(d:DisplayObject):void{
@@ -522,6 +526,12 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 				if(console) console.fitView();
 				if(enemyHealthBar) enemyHealthBar.x = WIDTH - 32;
 				if(fpsText) fpsText.x = WIDTH - (fpsText.width + 2);
+				// the touch buttons down the right hand side
+				if(menuButton){
+					menuButton.x = WIDTH - menuButton.width;
+					if(disarmButton) disarmButton.x = menuButton.x;
+					if(searchButton) searchButton.x = menuButton.x;
+				}
 				if(gameMenu) gameMenu.setWidth(WIDTH);
 				if(deathMenu) deathMenu.setWidth(WIDTH);
 				if(playerConsumedMenu) playerConsumedMenu.setWidth(WIDTH);
@@ -559,7 +569,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 		/* Fits the game to the window: widens or narrows the view to the window's shape, scales it to fill
 		 * the window and centers it, leaving black bars where the shapes differ */
 		public function fitStage(e:Event = null):void{
-			if(MOBILE || !stage) return;
+			if((MOBILE && !touch) || !stage) return;
 			resizeView(UserData.settings.wideView ? widthFor(stage) : MIN_WIDTH);
 var s:Number = Math.min(stage.stageWidth / WIDTH, stage.stageHeight / HEIGHT);
 			if(!(s > 0)) s = 2;
@@ -574,7 +584,7 @@ var s:Number = Math.min(stage.stageWidth / WIDTH, stage.stageHeight / HEIGHT);
 		/* The "smooth scaling" option: softens the picture where it is stretched to fit the screen.
 		 * Bitmaps are only smoothed above low quality, and each one has to be asked */
 		public function applySmoothing():void{
-			if(MOBILE || !stage) return;
+			if((MOBILE && !touch) || !stage) return;
 			var smooth:Boolean = Boolean(UserData.settings.smoothScale);
 			// always high quality. the pixel art keeps its hard edges because each bitmap is only
 			// smoothed when asked, below

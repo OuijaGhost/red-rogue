@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Red Rogue</title>
 <style>
-	html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+	html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none;
+		-webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
 	#game { position: fixed; inset: 0; }
 	#game ruffle-player { width: 100%; height: 100%; }
 	#note { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
@@ -18,6 +19,8 @@
 <script>
 // Plays game.swf (next to this page) in Ruffle. Ruffle is taken from the "ruffle" folder
 // next to this page if it is there, otherwise from Ruffle's own package on unpkg.
+// On a touch screen the game is asked for its on-screen buttons; add ?touch=1 or ?touch=0 to the
+// address to choose.
 window.RufflePlayer = window.RufflePlayer || {};
 window.RufflePlayer.config = {
 	autoplay: "on",
@@ -32,10 +35,15 @@ function note(text) {
 	n.textContent = text;
 	n.style.display = "flex";
 }
+function wantsTouch() {
+	var q = /[?&]touch=([01])/.exec(location.search);
+	if (q) return q[1] === "1";
+	return navigator.maxTouchPoints > 0 && window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+}
 function start() {
 	var player = window.RufflePlayer.newest().createPlayer();
 	document.getElementById("game").appendChild(player);
-	player.load({ url: "game.swf" }).catch(function () {
+	player.load({ url: "game.swf", parameters: wantsTouch() ? "touch=1" : "" }).catch(function () {
 		note("game.swf was not found next to this page.");
 	});
 	player.focus();
