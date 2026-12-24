@@ -567,6 +567,11 @@
 		}
 		
 		override public function death(cause:String = "crushing", decapitation:Boolean = false, aggressor:Character = null):void{
+			// testing: the rogue does not die while the game walks itself down the levels (-Ptour)
+			if(Game.tourLevels > 0){
+				health = totalHealth;
+				return;
+			}
 			if(!active) return;
 			super.death(cause, decapitation);
 			game.soundQueue.add("rogueDeath");
@@ -619,6 +624,8 @@
 		}
 		
 		override public function applyDamage(n:Number, source:String, knockback:Number = 0, critical:Boolean = false, aggressor:Character = null, defaultSound:Boolean = true):void {
+			// testing: nothing hurts the rogue while the game walks itself down the levels (-Ptour)
+			if(Game.tourLevels > 0) return;
 			super.applyDamage(n, source, knockback, critical, aggressor, defaultSound);
 			game.playerHealthBar.setValue(health, totalHealth);
 			if(game.playerHealthBar.glowActive) renderer.painHurtAlpha = 0.5;
