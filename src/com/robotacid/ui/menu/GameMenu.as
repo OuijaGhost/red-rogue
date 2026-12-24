@@ -301,8 +301,8 @@
 			rngSeedOption = new MenuOption("rng seed", rngSeedList);
 			rngSeedOption.help = "copying and setting the magic number that generates all of a single play's content.";
 			copySeedOption = new MenuOption("copy rng seed");
-			copySeedOption.help = "copies the rng seed to the system clipboard as text";
-			seedOption = new MenuOption("set rng seed", seedInputList);
+			copySeedOption.help = Game.standAlone ? "shows the rng seed, and saves it as text to the files folder next to the game." : "copies the rng seed to the system clipboard as text";
+seedOption = new MenuOption("set rng seed", seedInputList);
 			seedOption.help = "set the current random seed value used to generate levels and content.\nenter no value for a random seed value.";
 			dogmaticOption = new MenuOption("dogmatic mode", onOffList);
 			dogmaticOption.help = "in dogmatic mode time will only pass when the player is performing an action.";
@@ -1223,10 +1223,24 @@
 			}
 		}
 		private function seedCopyCallback():void{
-			System.setClipboard(String(Map.random.seed));
-			if(game.console) game.console.print("copied seed " + String(Map.random.seed));
+			var seed:String = String(Map.random.seed);
+			try{
+				System.setClipboard(seed);
+			} catch(e:Error){}
+			if(Game.standAlone){
+				// there may be no clipboard to copy to - show the number and leave it in the files folder
+				if(FileManager.sendToLauncher) FileManager.save(seed, "rng-seed.txt");
+				if(!Game.dialog){
+					Game.dialog = new Dialog(
+						"rng seed",
+						seed + (FileManager.sendToLauncher ? "\n\nsaved to the files folder" : ""),
+						Dialog.emptyCallback
+					);
+				}
+			}
+			if(game.console) game.console.print((Game.standAlone ? "rng seed " : "copied seed ") + seed);
 		}
-		
+
 		/* Teleport the player to a given portal */
 		private function teleportToPortal(type:int, targetLevel:int, targetType:int):void{
 			var i:int, portal:Portal;
@@ -1420,8 +1434,13 @@
 		
 		/* Requires public variable "url" to be set before calling */
 		public function openURL():void{
+			// there is no browser to open beside the game, so show the address
+			if(Game.standAlone){
+				if(!Game.dialog) Game.dialog = new Dialog("visit", url, Dialog.emptyCallback);
+				return;
+			}
 			try{
-				navigateToURL(new URLRequest(url), "_blank");
+navigateToURL(new URLRequest(url), "_blank");
 			} catch(e:Error){
 				if(!Game.dialog){
 					Game.dialog = new Dialog(

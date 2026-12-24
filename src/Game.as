@@ -507,9 +507,9 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 					mapTileManager.refit = true;
 				}
 				// the level is only drawn while the game is running, draw it now if it is on show
-				// behind a menu
+				// behind a menu or a dialog
 				if(
-					(state == MENU || state == INSTRUCTIONS || state == UNFOCUSED) &&
+					(state == MENU || state == DIALOG || state == INSTRUCTIONS || state == UNFOCUSED) &&
 					transition && !transition.active && player && map && mapTileManager && lightMap &&
 					renderer && renderer.bitmap && renderer.bitmap.parent
 				) renderer.main();
