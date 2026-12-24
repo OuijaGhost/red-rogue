@@ -177,7 +177,7 @@
 								)
 							)
 						){
-							str = "(" + Key.keyString(Key.custom[Menu.HOT_KEY_OFFSET + j]) + ")";
+							str = "(" + Key.label(Key.custom[Menu.HOT_KEY_OFFSET + j]) + ")";
 							break;
 						}
 					}

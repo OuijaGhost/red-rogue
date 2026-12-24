@@ -7,6 +7,7 @@
 #   game.swf     the built game
 #   ruffle       the Ruffle desktop player for Linux, from https://ruffle.rs/downloads
 #   steam-art/   optional folder of library pictures (redrogue_p.png and so on)
+#   steam-input/ optional, the Steam Deck controller layout from this folder
 #
 # Close Steam first. On a Deck: switch to Desktop Mode and exit Steam from its tray icon.
 
@@ -32,9 +33,9 @@ mkdir -p "$dest" || exit 1
 cp "$here/game.swf" "$here/ruffle" "$here/redrogue.sh" "$dest/" || exit 1
 chmod +x "$dest/ruffle" "$dest/redrogue.sh"
 
-if [ -d "$here/steam-art" ]; then
-	python3 "$here/steam_shortcut.py" "$dest/redrogue.sh" --art "$here/steam-art" || exit 1
-else
-	python3 "$here/steam_shortcut.py" "$dest/redrogue.sh" || exit 1
-fi
+set -- "$dest/redrogue.sh"
+if [ -d "$here/steam-art" ]; then set -- "$@" --art "$here/steam-art"; fi
+layout="$here/steam-input/controller_neptune_red_rogue.vdf"
+if [ -f "$layout" ]; then set -- "$@" --layout "$layout"; fi
+python3 "$here/steam_shortcut.py" "$@" || exit 1
 echo "Installed to $dest. Start Steam and look for Red Rogue under Non-Steam games."

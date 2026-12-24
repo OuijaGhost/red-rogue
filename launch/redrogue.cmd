@@ -10,6 +10,9 @@ rem Set REDROGUE_WINDOWED=1 to play in a window.
 rem
 rem Controller: d-pad moves, A opens the menu (so does Start), and the other buttons are
 rem the hot keys. Ruffle does not map sticks.
+rem
+rem Set REDROGUE_PAD=1 to have the game name controller buttons (a, b, lb) in its prompts
+rem and menus in place of keys.
 setlocal
 set "HERE=%~dp0"
 
@@ -31,11 +34,12 @@ if not defined RUFFLE (
 )
 
 set "MODE=--fullscreen"
+if "%REDROGUE_PAD%"=="1" set "MODE=%MODE% -Ppad=32:a,70:b,90:x,88:y,67:lb,86:rb,77:lt,49:rt,50:back"
 if defined REDROGUE_WINDOWED set "MODE=--width 1280 --height 720"
 
 rem the arrow keys always move, whatever keys the player has chosen in the game.
 rem the rest are the game's default keys: space is the menu, f z x c v m 1 2 are hot keys
-start "" "%RUFFLE%" %MODE% --no-gui ^
+start "" "%RUFFLE%" %MODE% --no-gui -Pautostart=1 ^
 	-B d-pad-up=up -B d-pad-down=down -B d-pad-left=left -B d-pad-right=right ^
 	-B south=space -B start=space ^
 	-B east=f -B west=z -B north=x ^

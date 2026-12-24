@@ -168,6 +168,29 @@ package com.robotacid.ui {
 			keysPressed = 0;
         }
 		
+		/* key code -> name of the controller button a launcher has put on that key */
+		public static var padNames:Object;
+
+		/* Takes the launcher's list of buttons, written as "32:a,70:b" (key code:button name) */
+		public static function setPadNames(str:String):void{
+			padNames = null;
+			if(!str) return;
+			var pairs:Array = str.split(",");
+			for(var i:int = 0; i < pairs.length; i++){
+				var bits:Array = String(pairs[i]).split(":");
+				if(bits.length == 2 && uint(bits[0]) > 0){
+					if(!padNames) padNames = {};
+					padNames[uint(bits[0])] = String(bits[1]).substr(0, 5);
+				}
+			}
+		}
+
+		/* The name to show a player for a key: the controller button on it if there is one */
+		public static function label(keyCode:uint):String{
+			if(padNames && padNames[keyCode]) return padNames[keyCode];
+			return keyString(keyCode);
+		}
+
 		/*
 		 * Return a string representing a key pressed
 		 * a 3 letter string is returned for special characters

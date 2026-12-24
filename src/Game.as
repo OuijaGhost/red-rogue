@@ -169,6 +169,7 @@
 		public var shakeDirY:int;
 		public var deepestLevelReached:int;
 		public var forceFocus:Boolean = true;
+		public static var autoStart:Boolean = false;
 		public var portalHash:Object;
 		public var dogmaticMode:Boolean;
 		public var playerSelectedMusic:String;
@@ -365,6 +366,12 @@
 				Key.custom = UserData.settings.customKeys.slice();
 				Key.hotKeyTotal = 10;
 				Gamepad.init(stage, UserData.settings.padBindings);
+				// options from whatever started the game (ruffle -Pautostart=1 -Ppad=32:a,70:b)
+				try{
+					var launchParams:Object = stage.loaderInfo.parameters;
+					autoStart = launchParams.autostart == "1";
+					Key.setPadNames(launchParams.pad);
+				} catch(e:Error){}
 			}
 			
 			// GRAPHICS INIT
@@ -500,7 +507,7 @@
 				addChild(getTitleGfx());
 				titlePressMenuText = new TextBox(Menu.LIST_WIDTH * 2, 12, Dialog.ROLL_OUT_COL);
 				titlePressMenuText.align = "center";
-				titlePressMenuText.text = "press menu " + (Game.MOBILE ? "button" : "key (" + Key.keyString(Key.custom[MENU_KEY]) + ")") + " to begin";
+				titlePressMenuText.text = "press menu " + (Game.MOBILE ? "button" : "key (" + Key.label(Key.custom[MENU_KEY]) + ")") + " to begin";
 				if(!UserData.settings.ascended) titlePressMenuText.bitmapData.colorTransform(titlePressMenuText.bitmapData.rect, RED_COL);
 				titlePressMenuText.x = (WIDTH * 0.5 - titlePressMenuText.width * 0.5) >> 0;
 				titlePressMenuText.y = (HEIGHT * 0.5) + 10;
@@ -657,7 +664,8 @@
 			
 			// this is a hack to force clicking on the game when the browser first pulls in the swf
 			if(forceFocus){
-				onFocusLost();
+				// a launcher that starts the game fullscreen with a controller asks to skip "click to play"
+				if(!autoStart) onFocusLost();
 				forceFocus = false;
 			} else {
 				changeMusic();
@@ -1406,7 +1414,7 @@
 			exitText.y = mc.exit.y;
 			var menuText:TextBox = new TextBox(MIN_WIDTH, 12, 0x0, 0x0);
 			menuText.align = "center";
-			menuText.text = "use the menu " + (MOBILE ? "button" : "key (" + Key.keyString(Key.custom[MENU_KEY]) + ")") + " for items and skills";
+			menuText.text = "use the menu " + (MOBILE ? "button" : "key (" + Key.label(Key.custom[MENU_KEY]) + ")") + " for items and skills";
 			mc.addChild(menuText);
 			var pressMenuText:TextBox = new TextBox(Menu.LIST_WIDTH * 2, 12, Dialog.ROLL_OUT_COL);
 			pressMenuText.align = "center";

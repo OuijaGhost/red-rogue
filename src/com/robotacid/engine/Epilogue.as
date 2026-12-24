@@ -49,7 +49,7 @@ package com.robotacid.engine {
 			prompt.align = "center";
 			prompt.x = 5;
 			prompt.y = Game.HEIGHT - (prompt.height + 5);
-			prompt.text = "press menu key (" + Key.keyString(Key.custom[Game.MENU_KEY]) + ") to advance";
+			prompt.text = "press menu key (" + Key.label(Key.custom[Game.MENU_KEY]) + ") to advance";
 			prompt.alpha = 0.7;
 			addChild(textBox);
 			addChild(prompt);

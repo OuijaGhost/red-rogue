@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Adds Red Rogue to Steam as a non-Steam game, keeping every shortcut that is already there.
 
-    steam_shortcut.py <launcher> [--art <folder>] [--steam <folder>] [--dry-run]
+    steam_shortcut.py <launcher> [--art <folder>] [--layout <file>] [--steam <folder>] [--dry-run]
 
 <launcher> is redrogue.sh. --art names a folder that may hold redrogue_p.png (cover),
 redrogue_header.png, redrogue_hero.png, redrogue_logo.png and redrogue_icon.png.
+--layout names a Steam Deck controller layout (steam-input/controller_neptune_red_rogue.vdf)
+to use for the shortcut; a layout already chosen for it in Steam is left alone.
 
 Steam must not be running: it writes its own copy of the shortcut list when it closes.
 The old list is copied to shortcuts.vdf.bak-<time> before anything is written, and the file
@@ -63,10 +65,39 @@ def steam_running():
     return False
 
 
+def set_layout(steam, layout, dry):
+    """Copies the layout into Steam's templates and picks it for the shortcut, by name."""
+    name = os.path.basename(layout)
+    dst = os.path.join(steam, "controller_base", "templates", name)
+    print("layout:", name, "->", dst)
+    if not dry:
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copyfile(layout, dst)
+    pattern = os.path.join(steam, "steamapps", "common", "Steam Controller Configs", "*", "config",
+                           "configset_controller_neptune.vdf")
+    for path in glob.glob(pattern):
+        text = open(path, encoding="utf-8").read()
+        if '"%s"' % NAME.lower() in text.lower():
+            print("a layout is already chosen in", path)
+            continue
+        end = text.rstrip().rfind("}")
+        if end < 0:
+            print("skipped (not understood):", path)
+            continue
+        entry = '\t"%s"\n\t{\n\t\t"template"\t\t"%s"\n\t}\n' % (NAME.lower(), name)
+        print("choosing the layout in", path)
+        if not dry:
+            shutil.copy2(path, path + ".bak-%d" % int(time.time()))
+            with open(path + ".tmp", "w", encoding="utf-8", newline="") as f:
+                f.write(text[:end] + entry + text[end:])
+            os.replace(path + ".tmp", path)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("launcher")
     ap.add_argument("--art")
+    ap.add_argument("--layout")
     ap.add_argument("--steam", default=os.path.expanduser("~/.steam/steam"))
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
@@ -146,6 +177,12 @@ def main():
             if not a.dry_run:
                 os.makedirs(grid, exist_ok=True)
                 shutil.copyfile(src, dst)
+
+    if a.layout:
+        if os.path.isfile(a.layout):
+            set_layout(a.steam, a.layout, a.dry_run)
+        else:
+            print("layout not found:", a.layout)
 
     print("dry run, nothing written" if a.dry_run else "done")
 

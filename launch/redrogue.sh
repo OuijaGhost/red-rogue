@@ -9,8 +9,12 @@
 # Set REDROGUE_WINDOWED=1 to play in a window.
 #
 # Controller: d-pad moves, A opens the menu (so does Start), and the other buttons are
-# the hot keys. Ruffle does not map sticks - on a Steam Deck, set the left stick to act
-# as the d-pad in the Steam controller settings for this shortcut.
+# the hot keys. Ruffle does not map sticks. On a Steam Deck the layout in
+# launch/steam-input does (install-steamdeck.sh installs it): it turns the sticks, d-pad
+# and buttons into the game's keys.
+#
+# The game names controller buttons in its prompts and menus when a controller is plugged
+# in or this is a Steam Deck. Set REDROGUE_PAD=0 to keep key names, or =1 to force buttons.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 
@@ -40,7 +44,20 @@ fi
 
 # the arrow keys always move, whatever keys the player has chosen in the game.
 # the rest are the game's default keys: space is the menu, f z x c v m 1 2 are hot keys
-exec "$ruffle" "$@" --no-gui \
+# which controller button sits on which key (key code:name), for the game's prompts
+pad=${REDROGUE_PAD:-}
+if [ -z "$pad" ]; then
+	if [ "${SteamDeck:-}" = 1 ] || ls /dev/input/js* >/dev/null 2>&1; then pad=1; else pad=0; fi
+fi
+if [ "$pad" = 1 ]; then
+	if [ "${SteamDeck:-}" = 1 ]; then
+		set -- "$@" -Ppad=32:a,70:b,90:x,88:y,67:l1,86:r1,77:l2,49:r2,50:view,51:l4,52:r4
+	else
+		set -- "$@" -Ppad=32:a,70:b,90:x,88:y,67:lb,86:rb,77:lt,49:rt,50:back
+	fi
+fi
+
+exec "$ruffle" "$@" --no-gui -Pautostart=1 \
 	-B d-pad-up=up -B d-pad-down=down -B d-pad-left=left -B d-pad-right=right \
 	-B south=space -B start=space \
 	-B east=f -B west=z -B north=x \
