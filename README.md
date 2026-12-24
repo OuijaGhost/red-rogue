@@ -36,7 +36,7 @@ You need the built game (`game.swf`, see Building) and the Ruffle desktop player
 | Steam Deck, Linux | Put `game.swf` and `ruffle` in `launch/`, close Steam, run `launch/install-steamdeck.sh`. It adds Red Rogue to Steam and keeps the shortcuts you already have. |
 | Linux without Steam | `launch/redrogue.sh` |
 | Windows | Put `game.swf` and `ruffle.exe` next to `launch/redrogue.cmd` and double-click it. |
-| Browser | Serve `launch/web/index.html` with `game.swf` next to it. |
+| Browser | Serve `launch/web/index.html` with `game.swf` next to it. For a folder that needs no internet, run `launch/web/make-bundle.sh` with Ruffle's web-selfhosted zip, then `python serve.py` in the folder it makes. |
 
 The launchers start fullscreen. Set `REDROGUE_WINDOWED=1` to play in a window.
 
