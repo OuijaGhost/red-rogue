@@ -45,6 +45,7 @@
 	import com.robotacid.util.Rng;
 	import flash.display.Bitmap;
 	import flash.display.BitmapData;
+	import flash.system.Capabilities;
 	import flash.display.DisplayObject;
 	import flash.display.DisplayObjectContainer;
 	import flash.display.Graphics;
@@ -172,6 +173,12 @@
 		public var deepestLevelReached:int;
 		public var forceFocus:Boolean = true;
 		public static var autoStart:Boolean = false;
+		
+		/* True when the game runs as its own program rather than inside a web page, where the browser
+		 * wants a key press before fullscreen, file windows and the clipboard */
+		public static function get standAlone():Boolean{
+			return autoStart || Capabilities.playerType == "StandAlone" || Capabilities.playerType == "Desktop";
+		}
 		public static var debugStart:Boolean = false;
 		// testing: with -Pdebug=1 -Ptour=N the game walks itself down N levels, a few seconds in each
 		public static var tourLevels:int = 0;
@@ -394,7 +401,7 @@
 				addEventListener(Event.ADDED, smoothAdded);
 				fitStage();
 			}
-			stage.quality = StageQuality.LOW;
+			stage.quality = StageQuality.HIGH;
 			applySmoothing();
 			// no player menu on right click (play, rewind, quality...) - what the game offers is in its own options
 			hidePlayerMenu(stage);
@@ -449,7 +456,9 @@
 		public function applySmoothing():void{
 			if(MOBILE || !stage) return;
 			var smooth:Boolean = Boolean(UserData.settings.smoothScale);
-			stage.quality = smooth ? StageQuality.MEDIUM : StageQuality.LOW;
+			// always high quality. the pixel art keeps its hard edges because each bitmap is only
+			// smoothed when asked, below
+			stage.quality = StageQuality.HIGH;
 			smoothTree(this, smooth);
 		}
 		

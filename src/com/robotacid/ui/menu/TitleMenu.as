@@ -50,6 +50,8 @@ package com.robotacid.ui.menu {
 			trunk.options.push(continueOption);
 			trunk.options.push(optionsOption);
 			trunk.options.push(gameMenu.creditsOption);
+			// only a player that is its own program can be closed from inside
+			if(Game.standAlone) trunk.options.push(gameMenu.closeGameOption);
 			trunk.options.push(versionOption);
 			
 			// link direct to game menu objects - easier to keep consistent
@@ -107,6 +109,7 @@ package com.robotacid.ui.menu {
 				
 			} else if(option.name == "fullscreen"){
 				//gameMenu.onOffOption.state = game.stage.displayState == "normal" ? 1 : 0;
+				Game.fullscreenOn = game.stage.displayState != "normal";
 				gameMenu.onOffOption.state = Game.fullscreenOn ? 0 : 1;
 				renderMenu();
 				
@@ -170,13 +173,13 @@ package com.robotacid.ui.menu {
 				} else if(previousMenuList.options[previousMenuList.selection].name == "fullscreen"){
 					if(gameMenu.onOffOption.state == 1){
 						Game.fullscreenOn = true;
-						if(Capabilities.playerType == "StandAlone"){
+						if(Game.standAlone){
 							gameMenu.fullscreen();
 						} else {
 							if(!Game.dialog){
 								Game.dialog = new Dialog(
 									"activate fullscreen",
-									"flash's security restrictions require you to press the menu key to continue\n\nThese restrictions also limit keyboard input to cursor keys and space. Press Esc to exit fullscreen.",
+									"your browser needs you to press the menu key to continue\n\nThese restrictions also limit keyboard input to cursor keys and space. Press Esc to exit fullscreen.",
 									gameMenu.fullscreen
 								);
 							}
@@ -187,6 +190,9 @@ package com.robotacid.ui.menu {
 					
 					}
 				}
+			} else if(option == gameMenu.closeGameOption){
+				gameMenu.quit();
+				
 			} else if(option == gameMenu.steedOption){
 				gameMenu.url = "http://robotacid.com";
 				gameMenu.openURL();

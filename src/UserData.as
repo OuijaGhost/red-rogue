@@ -69,7 +69,7 @@ package {
 				sharedObject.flush();
 				sharedObject.close();
 			} catch(e:Error){
-				navigateToURL(new URLRequest("http://www.macromedia.com/support/documentation/en/flashplayer/help/settings_manager03.html"));
+				// the save could not be written. this used to open a flash player settings page that no longer exists
 			}
 		}
 		

@@ -49,13 +49,13 @@ package com.robotacid.ui.menu {
 			if(option == newGameOption){
 				game.gameMenu.reset();
 			} else if(option == saveEpitaphOption){
-				if(Capabilities.playerType == "StandAlone"){
+				if(Game.standAlone){
 					saveEpitaph();
 				} else {
 					if(!Game.dialog){
 						Game.dialog = new Dialog(
 							"save epitaph",
-							"flash's security restrictions require you to press the menu key to continue\n",
+							"your browser needs you to press the menu key to continue\n",
 							saveEpitaph
 						);
 					}

@@ -34,6 +34,7 @@
 	import flash.net.URLRequest;
 	import flash.system.Capabilities;
 	import flash.system.System;
+	import flash.system.fscommand;
 	
 	/**
 	 * This is a situ-specific menu specially for this game
@@ -113,6 +114,7 @@
 		public var fullScreenOption:MenuOption;
 		public var wideViewOption:MenuOption;
 		public var wholeScaleOption:MenuOption;
+		public var closeGameOption:MenuOption;
 		public var smoothScaleOption:MenuOption;
 		public var menuMoveOption:MenuOption;
 		public var rngSeedOption:MenuOption;
@@ -275,7 +277,7 @@
 			var musicOption:MenuOption = new MenuOption("music", onOffList);
 			var selectMusicOption:MenuOption = new MenuOption("select music", selectMusicList);
 			fullScreenOption = new MenuOption("fullscreen", onOffList);
-			fullScreenOption.help = "toggle fullscreen.\nthe flash player only allows use of the cursor keys and space when fullscreen in a browser.";
+			fullScreenOption.help = "toggle fullscreen.";
 			screenshotOption = new MenuOption("screenshot");
 			screenshotOption.help = "take a screen shot of the game (making the menu temporarily invisible) and open a filebrowser to save the screenshot to the desktop.";
 			var recordGifOption:MenuOption = new MenuOption("record gif animation", recordGifList);
@@ -285,6 +287,9 @@
 			var screenshakeOption:MenuOption = new MenuOption("screenshake", onOffList);
 			wideViewOption = new MenuOption("wide view", onOffList);
 			wideViewOption.help = "show more of the level on wide screens. turn off for the original view. takes effect when the game is next started.";
+			closeGameOption = new MenuOption("quit game");
+			closeGameOption.help = "close the game.";
+			closeGameOption.recordable = false;
 			wholeScaleOption = new MenuOption("sharp pixels", onOffList);
 			smoothScaleOption = new MenuOption("smooth scaling", onOffList);
 			smoothScaleOption.help = "soften the picture where it is stretched to fit the screen. turns off sharp pixels.";
@@ -565,6 +570,8 @@
 				
 			} else if(option.name == "fullscreen"){
 				//onOffOption.state = game.stage.displayState == "normal" ? 1 : 0;
+				// the game may have been started fullscreen, or left it with esc
+				Game.fullscreenOn = game.stage.displayState != "normal";
 				onOffOption.state = Game.fullscreenOn ? 0 : 1;
 				renderMenu();
 				
@@ -817,13 +824,13 @@
 				} else if(previousMenuList.options[previousMenuList.selection].name == "fullscreen"){
 					if(onOffOption.state == 1){
 						Game.fullscreenOn = true;
-						if(Capabilities.playerType == "StandAlone"){
+						if(Game.standAlone){
 							fullscreen();
 						} else {
 							if(!Game.dialog){
 								Game.dialog = new Dialog(
 									"activate fullscreen",
-									"flash's security restrictions require you to press the menu key to continue\n\nThese restrictions also limit keyboard input to cursor keys and space. Press Esc to exit fullscreen.",
+									"your browser needs you to press the menu key to continue\n\nThese restrictions also limit keyboard input to cursor keys and space. Press Esc to exit fullscreen.",
 									fullscreen
 								);
 							}
@@ -856,13 +863,13 @@
 			
 			// taking a screenshot
 			} else if(option == screenshotOption){
-				if(Capabilities.playerType == "StandAlone"){
+				if(Game.standAlone){
 					screenshot();
 				} else {
 					if(!Game.dialog){
 						Game.dialog = new Dialog(
 							"screenshot",
-							"flash's security restrictions require you to press the menu key to continue\n",
+							"your browser needs you to press the menu key to continue\n",
 							screenshot
 						);
 					}
@@ -881,13 +888,13 @@
 			
 			// taking a screenshot
 			} else if(option == saveLogOption){
-				if(Capabilities.playerType == "StandAlone"){
+				if(Game.standAlone){
 					saveLog();
 				} else {
 					if(!Game.dialog){
 						Game.dialog = new Dialog(
 							"save log",
-							"flash's security restrictions require you to press the menu key to continue\n",
+							"your browser needs you to press the menu key to continue\n",
 							saveLog
 						);
 					}
@@ -1072,13 +1079,13 @@
 				openURL();
 				
 			} else if(option == saveSettingsFileOption){
-				if(Capabilities.playerType == "StandAlone"){
+				if(Game.standAlone){
 					UserData.saveSettingsFile();
 				} else {
 					if(!Game.dialog){
 						Game.dialog = new Dialog(
 							"save settings",
-							"flash's security restrictions require you to press the menu key to continue\n",
+							"your browser needs you to press the menu key to continue\n",
 							UserData.saveSettingsFile
 						);
 					}
@@ -1138,6 +1145,18 @@
 			game.menuCarousel.setCurrentMenu(game.deathMenu);
 		}
 		
+		/* Asks, then closes the game */
+		public function quit():void{
+			if(!Game.dialog){
+				Game.dialog = new Dialog(
+					"quit game",
+					"close the game?",
+					function():void{ fscommand("quit"); },
+					Dialog.emptyCallback
+				);
+			}
+		}
+		
 		/* Activates fullscreen mode */
 		public function fullscreen():void{
 			try{
@@ -1147,7 +1166,7 @@
 				if(!Game.dialog){
 					Game.dialog = new Dialog(
 						"nope",
-						"well whoever runs this site doesn't want you to run the game fullscreen.\n\nthey've locked the flash player out of that option.\n\nwhat a dick."
+						"well whoever runs this site doesn't want you to run the game fullscreen.\n\nthey've locked that option.\n\nwhat a dick."
 					);
 				}
 				Game.fullscreenOn = false;
@@ -1188,7 +1207,7 @@
 		
 		/* Copying seed to clipboard */
 		public function copyRngSeed():void{
-			if(Capabilities.playerType == "StandAlone"){
+			if(Game.standAlone){
 				seedCopyCallback();
 			} else {
 				Game.dialog = new Dialog(
