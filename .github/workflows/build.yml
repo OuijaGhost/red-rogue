@@ -1,0 +1,55 @@
+# Compiles the game on every push and pull request, so a change that does not build is caught.
+# The built game is not published: it holds the art and sound.
+name: build
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Keep the build tools between runs
+        id: tools
+        uses: actions/cache@v4
+        with:
+          path: tools
+          key: flex-4.16.1-playerglobal-32.0
+
+      - name: Get Apache Flex 4.16.1 and playerglobal 32.0
+        if: steps.tools.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p tools/flex
+          curl -fsSL -o tools/flex.zip https://archive.apache.org/dist/flex/4.16.1/binaries/apache-flex-sdk-4.16.1-bin.zip
+          curl -fsSL -o tools/playerglobal.swc https://fpdownload.macromedia.com/get/flashplayer/updaters/32/playerglobal32_0.swc
+          sha256sum -c - <<'SUMS'
+          757aa19299c8a9c8af0901c1ae35f97fa94b7af0b0a9abc2bab04fe61d756e8b  tools/flex.zip
+          7d4d6168d27603cfb3b750302448e354e0bbc1bdd58f5d101c3dcf6891e9bb65  tools/playerglobal.swc
+          SUMS
+          unzip -q tools/flex.zip -d tools/flex
+          rm tools/flex.zip
+          mkdir -p tools/flex/frameworks/libs/player/32.0
+          mv tools/playerglobal.swc tools/flex/frameworks/libs/player/32.0/playerglobal.swc
+
+      - name: Build
+        run: |
+          FLEX_HOME="$PWD/tools/flex" ./build.sh "$RUNNER_TEMP/game.swf"
+          ls -l "$RUNNER_TEMP/game.swf"
+          test "$(stat -c %s "$RUNNER_TEMP/game.swf")" -gt 1000000
+
+      - name: Check the scripts
+        run: |
+          sh -n launch/redrogue.sh
+          sh -n launch/install-steamdeck.sh
+          python3 -m py_compile launch/steam_shortcut.py
