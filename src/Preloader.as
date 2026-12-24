@@ -18,6 +18,7 @@
 		
 		public var bar:ProgressBar;
 		public var focusPrompt:Boolean;
+		private var framesWaited:int;
 		
 		public function Preloader() {
 			if (stage) init();
@@ -30,15 +31,15 @@
 			focusPrompt = true;
 			stage.addEventListener(Event.ACTIVATE, onFocus);
 			loaderInfo.addEventListener(ProgressEvent.PROGRESS, progress);
-            //stage.scaleMode = StageScaleMode.NO_SCALE;
-			//stage.align = StageAlign.TOP_LEFT;
+			stage.scaleMode = StageScaleMode.NO_SCALE;
+			stage.align = StageAlign.TOP_LEFT;
 			// show loader
 			bar = new ProgressBar(0, 0, 100, 10);
 			bar.barCol = 0xFFAA0000;
 			bar.setValue(0, 1);
 			bar.scaleX = bar.scaleY = 2;
-			bar.x = 320 - bar.width * 0.5;
-			bar.y = 240 - bar.height * 0.5;
+			bar.x = stage.stageWidth * 0.5 - bar.width * 0.5;
+			bar.y = stage.stageHeight * 0.5 - bar.height * 0.5;
 			addChild(bar);
 		}
 		
@@ -48,7 +49,8 @@
 		}
 		
 		private function checkFrame(e:Event):void {
-			if(currentFrame == totalFrames){
+			// a few frames for the window to report its real size before the view is fitted to it
+			if(currentFrame == totalFrames && ++framesWaited > 3){
 				removeEventListener(Event.ENTER_FRAME, checkFrame);
 				startup();
 			}
@@ -60,6 +62,7 @@
 			stop();
 			loaderInfo.removeEventListener(ProgressEvent.PROGRESS, progress);
 			var mainClass:Class = getDefinitionByName("Game") as Class;
+			mainClass["fitView"](stage);
 			var game:* = new mainClass();
 			game.forceFocus = focusPrompt;
 			addChild(game as DisplayObject);

@@ -1,4 +1,4 @@
-package com.robotacid.ai {
+﻿package com.robotacid.ai {
 	import com.robotacid.engine.Character;
 	import com.robotacid.ui.Key;
 	import flash.display.Bitmap;
@@ -15,14 +15,16 @@ package com.robotacid.ai {
 		
 		public var confusionOverlay:Bitmap;
 		
-		public static const CONFUSION_SCALE_TRANSFORMS:Vector.<Matrix> = Vector.<Matrix>([
-			new Matrix(-1, 0, 0, 1, Game.WIDTH, 0),
-			new Matrix(1, 0, 0, -1, 0, Game.HEIGHT),
-			new Matrix(-1, 0, 0, -1, Game.WIDTH, Game.HEIGHT)
-		]);
+		public static var CONFUSION_SCALE_TRANSFORMS:Vector.<Matrix>;
 		
 		public function PlayerBrain(char:Character, leader:Character = null) {
 			super(char, PLAYER, leader);
+			// built here because Game.WIDTH is chosen at start up
+			CONFUSION_SCALE_TRANSFORMS = Vector.<Matrix>([
+				new Matrix(-1, 0, 0, 1, Game.WIDTH, 0),
+				new Matrix(1, 0, 0, -1, 0, Game.HEIGHT),
+				new Matrix(-1, 0, 0, -1, Game.WIDTH, Game.HEIGHT)
+			]);
 			confusionOverlay = new Bitmap(new BitmapData(Game.WIDTH, Game.HEIGHT, true, 0x0));
 		}
 		

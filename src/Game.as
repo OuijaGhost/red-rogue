@@ -49,7 +49,10 @@
 	import flash.display.MovieClip;
 	import flash.display.Shape;
 	import flash.display.Sprite;
+	import flash.display.Stage;
+	import flash.display.StageAlign;
 	import flash.display.StageQuality;
+	import flash.display.StageScaleMode;
 	import flash.events.Event;
 	import flash.events.KeyboardEvent;
 	import flash.events.MouseEvent;
@@ -211,7 +214,10 @@
 		public static const EPILOGUE:int = 5;
 		public static const UNFOCUSED:int = 6;
 		
-		public static const WIDTH:Number = 320;
+		// the view is always HEIGHT tall, WIDTH is chosen from the shape of the window by fitView()
+		public static var WIDTH:Number = 320;
+		public static const MIN_WIDTH:Number = 320;
+		public static const MAX_WIDTH:Number = 428;
 		public static const HEIGHT:Number = 240;
 		
 		// game key properties
@@ -361,12 +367,44 @@
 			
 			// GRAPHICS INIT
 			
-			scaleX = scaleY = 2;
+			if(MOBILE){
+				scaleX = scaleY = 2;
+			} else {
+				scrollRect = new Rectangle(0, 0, WIDTH, HEIGHT);
+				stage.addEventListener(Event.RESIZE, fitStage);
+				fitStage();
+			}
 			stage.quality = StageQuality.LOW;
 			
 			// GAME INIT
 			
 			init();
+		}
+		
+		/* Chooses how wide the view is from the shape of the window: 4:3 gives the original
+		 * 320 pixels, wider windows show more of the level, up to 16:9.
+		 *
+		 * Must be called before Game is created - the bitmaps the game draws to are sized from WIDTH */
+		public static function fitView(stage:Stage):void{
+			stage.scaleMode = StageScaleMode.NO_SCALE;
+			stage.align = StageAlign.TOP_LEFT;
+			var w:Number = stage.stageWidth;
+			var h:Number = stage.stageHeight;
+			if(!(w > 0 && h > 0)) return;
+			var n:int = Math.floor(HEIGHT * w / h + 0.01);
+			n -= n % 2;
+			if(n < MIN_WIDTH) n = MIN_WIDTH;
+			if(n > MAX_WIDTH) n = MAX_WIDTH;
+			WIDTH = n;
+		}
+		
+		/* Scales the game to fill the window and centers it, leaving black bars where the shapes differ */
+		private function fitStage(e:Event = null):void{
+			var s:Number = Math.min(stage.stageWidth / WIDTH, stage.stageHeight / HEIGHT);
+			if(!(s > 0)) s = 2;
+			scaleX = scaleY = s;
+			x = Math.round((stage.stageWidth - WIDTH * s) * 0.5);
+			y = Math.round((stage.stageHeight - HEIGHT * s) * 0.5);
 		}
 		
 		/* The initialisation is quite long, so I'm breaking it up with some comment lines */
@@ -625,6 +663,7 @@
 		/* Pedantically clear all memory and re-init the project */
 		public function reset(newGame:Boolean = true):void{
 			stage.removeEventListener(MouseEvent.MOUSE_DOWN, mouseDown);
+			stage.removeEventListener(KeyboardEvent.KEY_DOWN, focusKeyDown);
 			stage.removeEventListener(MouseEvent.MOUSE_UP, mouseUp);
 			removeEventListener(Event.ENTER_FRAME, main);
 			stage.removeEventListener(KeyboardEvent.KEY_DOWN, keyPressed);
@@ -1004,6 +1043,7 @@
 			stage.addEventListener(Event.ACTIVATE, onFocus);
 			stage.addEventListener(MouseEvent.MOUSE_MOVE, mouseMove);
 			stage.addEventListener(MouseEvent.MOUSE_DOWN, mouseDown);
+			stage.addEventListener(KeyboardEvent.KEY_DOWN, focusKeyDown);
 			stage.addEventListener(MouseEvent.MOUSE_UP, mouseUp);
 			stage.addEventListener(KeyboardEvent.KEY_DOWN, keyPressed);
 			addEventListener(Event.ENTER_FRAME, main);
@@ -1359,7 +1399,7 @@
 			mc.addChild(exitText);
 			exitText.x = mc.exit.x + mc.exit.width + 3;
 			exitText.y = mc.exit.y;
-			var menuText:TextBox = new TextBox(WIDTH, 12, 0x0, 0x0);
+			var menuText:TextBox = new TextBox(MIN_WIDTH, 12, 0x0, 0x0);
 			menuText.align = "center";
 			menuText.text = "use the menu " + (MOBILE ? "button" : "key (" + Key.keyString(Key.custom[MENU_KEY]) + ")") + " for items and skills";
 			mc.addChild(menuText);
@@ -1367,9 +1407,10 @@
 			pressMenuText.align = "center";
 			pressMenuText.text = "press menu " + (MOBILE ? "button" : "key") + (firstInstructions ? " to play" : " to resume");
 			mc.addChild(pressMenuText);
-			pressMenuText.x = (WIDTH * 0.5 - pressMenuText.width * 0.5) >> 0;
+			pressMenuText.x = (MIN_WIDTH * 0.5 - pressMenuText.width * 0.5) >> 0;
 			pressMenuText.y = HEIGHT - (pressMenuText.height + 2);
 			menuText.y = pressMenuText.y - (menuText.height + 5);
+			mc.x = ((WIDTH - MIN_WIDTH) * 0.5) >> 0;
 			instructions = mc;
 			instructionsHolder.addChild(instructions);
 			
@@ -1384,7 +1425,7 @@
 			focusPrompt = new Sprite();
 			focusPrompt.addChild(getTitleGfx());
 			
-			var clickToPlayText:TextBox = new TextBox(320, 12, 0x0, 0x0);
+			var clickToPlayText:TextBox = new TextBox(WIDTH, 12, 0x0, 0x0);
 			clickToPlayText.align = "center";
 			clickToPlayText.text = (MOBILE ? "tap" : "click") + " to play";
 			clickToPlayText.bitmapData.colorTransform(clickToPlayText.bitmapData.rect, RED_COL);
@@ -1414,6 +1455,7 @@
 			sprite.addChild(titleB);
 			titleB.y = HEIGHT * 0.5 - titleB.height * 0.5;
 			titleB.scaleX = titleB.scaleY = 0.5;
+			titleB.x = ((WIDTH - titleB.width) * 0.5) >> 0;
 			return sprite;
 		}
 		
@@ -1485,6 +1527,11 @@
 					//return;
 				//}
 			//}
+			// not every player sends an activate event, so a click also clears the focus prompt
+			if(state == UNFOCUSED){
+				onFocus();
+				return;
+			}
 			mouseSwipeSent = 0;
 			mousePressed = true;
 			lastMouseX = mouseDownX = mouseX;
@@ -1603,6 +1650,11 @@
 				//minion.death("key");
 				player.levelUp();
 			}*/
+		}
+		
+		/* A key or controller button clears the focus prompt, so the game can be started without a mouse */
+		private function focusKeyDown(e:KeyboardEvent):void{
+			if(state == UNFOCUSED) onFocus();
 		}
 		
 		/* When the flash object loses focus we put up a splash screen to encourage players to click to play */

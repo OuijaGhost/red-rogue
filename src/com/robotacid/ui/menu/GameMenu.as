@@ -28,6 +28,7 @@
 	import flash.display.Sprite;
 	import flash.display.StageScaleMode;
 	import flash.events.Event;
+	import flash.geom.Matrix;
 	import flash.geom.Rectangle;
 	import flash.net.navigateToURL;
 	import flash.net.URLRequest;
@@ -1097,8 +1098,7 @@
 		/* Activates fullscreen mode */
 		public function fullscreen():void{
 			try{
-				game.stage.fullScreenSourceRect = new Rectangle(0, 0, Game.WIDTH * 2, Game.HEIGHT * 2);
-				game.stage.scaleMode = StageScaleMode.SHOW_ALL;
+				// Game.fitStage scales the view when the stage changes size
 				game.stage.displayState = "fullScreen";
 			} catch(e:Error){
 				if(!Game.dialog){
@@ -1116,7 +1116,7 @@
 			visible = false;
 			if(Game.dialog) Game.dialog.visible = false;
 			var bitmapData:BitmapData = new BitmapData(Game.WIDTH * 2, Game.HEIGHT * 2, true, 0x0);
-			bitmapData.draw(game, game.transform.matrix);
+			bitmapData.draw(game, new Matrix(2, 0, 0, 2));
 			FileManager.save(PNGEncoder.encode(bitmapData, {"creator":"red-rogue"}), "screenshot.png");
 			if(Game.dialog) Game.dialog.visible = true;
 			visible = true;
