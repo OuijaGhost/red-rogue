@@ -6,6 +6,7 @@ package com.robotacid.ui {
 	import flash.net.FileReference;
 	import flash.ui.Mouse;
 	import flash.utils.ByteArray;
+	import flash.utils.getDefinitionByName;
 	/**
 	 * Provides a wrapper for FileReference functionality
 	 *
@@ -28,11 +29,71 @@ package com.robotacid.ui {
 		public static const JSON_FILTER:FileFilter = new FileFilter("JSON", "*.json;");
 		public static const DAT_FILTER:FileFilter = new FileFilter("DAT", "*.dat;");
 		
+		/* Set by a launcher (-Pfiles=1) that collects files from the player's output and writes them to a
+		 * folder next to the game, so nothing has to be picked in a file window */
+		public static var sendToLauncher:Boolean = false;
+		/* Called with the name of a file that was sent to the launcher */
+		public static var sentCallback:Function;
+		
+		public static const OUT_MARK:String = "REDROGUE-FILE ";
+		private static const OUT_CHUNK:int = 30000;
+		private static const B64:String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+		
 		/* Saves a file via FileReference */
 		public static function save(data:*, defaultFileName:String):void{
+			if(sendToLauncher && send(data, defaultFileName)) return;
 			fileReference.addEventListener(Event.SELECT, cancelFile);
 			fileReference.addEventListener(Event.CANCEL, cancelFile);
 			fileReference.save(data, defaultFileName);
+		}
+		
+		/* Writes a file out as lines of text for the launcher to pick up: the name, then the contents
+		 * in base64, a piece to a line. Returns false if the player gives no way to write a line */
+		private static function send(data:*, defaultFileName:String):Boolean{
+			var out:Function;
+			try{
+				out = getDefinitionByName("trace") as Function;
+			} catch(e:Error){}
+			if(!Boolean(out)) return false;
+			
+			var bytes:ByteArray;
+			if(data is ByteArray) bytes = data as ByteArray;
+			else {
+				bytes = new ByteArray();
+				bytes.writeUTFBytes(String(data));
+			}
+			// screenshot.png -> screenshot-20261224-101502.png, so files do not replace each other
+			var d:Date = new Date();
+			var stamp:String = "" + d.fullYear + two(d.month + 1) + two(d.date) + "-" + two(d.hours) + two(d.minutes) + two(d.seconds);
+			var dot:int = defaultFileName.lastIndexOf(".");
+			var fileName:String = dot > 0 ? defaultFileName.substr(0, dot) + "-" + stamp + defaultFileName.substr(dot) : defaultFileName + "-" + stamp;
+			
+			for(var i:int = 0; i < bytes.length; i += OUT_CHUNK){
+				out(OUT_MARK + fileName + " " + base64(bytes, i, Math.min(OUT_CHUNK, bytes.length - i)));
+			}
+			if(Boolean(sentCallback)) sentCallback(fileName);
+			return true;
+		}
+		
+		private static function two(n:int):String{
+			return n < 10 ? "0" + n : "" + n;
+		}
+		
+		private static function base64(bytes:ByteArray, start:int, length:int):String{
+			var parts:Array = [];
+			var end:int = start + length;
+			var a:int, b:int, c:int;
+			for(var i:int = start; i < end; i += 3){
+				a = bytes[i];
+				b = i + 1 < end ? bytes[i + 1] : 0;
+				c = i + 2 < end ? bytes[i + 2] : 0;
+				parts.push(
+					B64.charAt(a >> 2) + B64.charAt(((a & 3) << 4) | (b >> 4)) +
+					(i + 1 < end ? B64.charAt(((b & 15) << 2) | (c >> 6)) : "=") +
+					(i + 2 < end ? B64.charAt(c & 63) : "=")
+				);
+			}
+			return parts.join("");
 		}
 		
 		/* Loads a file via FileReference

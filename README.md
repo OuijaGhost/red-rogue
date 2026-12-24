@@ -63,6 +63,14 @@ The launchers keep saves and settings in a `saves` folder next to the launcher
 `REDROGUE_SAVES` to keep it somewhere else. A save made before this folder existed is
 copied in the first time the launcher runs.
 
+## Screenshots and logs
+
+"Screenshot", "record gif animation", "save log" and the epitaph on the death menu write
+into a `files` folder next to the launcher, with the date and time in the name. No file
+window opens, so they work with a controller. On Windows the files appear when the game
+is closed. Set `REDROGUE_FILES` to use another folder. What Ruffle printed during the
+last run is in `redrogue.log`.
+
 ## Building
 
 You need Java, the [Apache Flex SDK](https://flex.apache.org) 4.16.1 and Adobe's

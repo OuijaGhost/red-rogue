@@ -284,6 +284,10 @@
 			recordGifOption.help = "record a 4 second animation of action around the player.";
 			saveLogOption = new MenuOption("save log");
 			saveLogOption.help = "open a filebrowser to save this game's log to the desktop.";
+			if(FileManager.sendToLauncher){
+				screenshotOption.help = "take a screen shot of the game (making the menu temporarily invisible) and save it to the files folder next to the game.";
+				saveLogOption.help = "save this game's log to the files folder next to the game.";
+			}
 			var screenshakeOption:MenuOption = new MenuOption("screenshake", onOffList);
 			wideViewOption = new MenuOption("wide view", onOffList);
 			wideViewOption.help = "show more of the level on wide screens. turn off for the original view. takes effect when the game is next started.";

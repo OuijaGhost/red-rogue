@@ -12,11 +12,21 @@ rem Saves and settings are kept in the "saves" folder next to this script (the f
 rem saves\localhost\red_rogue.sol), so copying the whole folder takes them along.
 rem Set REDROGUE_SAVES to keep them somewhere else.
 rem
+rem Screenshots, gifs, logs and epitaphs saved from the game's menu are written to the "files"
+rem folder next to this script when the game is closed. Set REDROGUE_FILES to move it.
+rem What Ruffle says while the game runs is kept from the last run in redrogue.log.
+rem
 rem Controller: d-pad moves, A opens the menu (so does Start), and the other buttons are
 rem the hot keys. Ruffle does not map sticks.
 rem
 rem Set REDROGUE_PAD=1 to have the game name controller buttons (a, b, lb) in its prompts
 rem and menus in place of keys.
+rem run in a minimised window: this script has to stay open until the game closes
+if not defined REDROGUE_MIN (
+	set "REDROGUE_MIN=1"
+	start "Red Rogue" /min "%~f0" %*
+	exit /b
+)
 setlocal
 set "HERE=%~dp0"
 
@@ -46,13 +56,20 @@ set "MODE=--fullscreen"
 if "%REDROGUE_PAD%"=="1" set "MODE=%MODE% -Ppad=32:a,70:b,90:x,88:y,67:lb,86:rb,77:lt,49:rt,50:back"
 if defined REDROGUE_WINDOWED set "MODE=--width 1280 --height 720"
 
+if not defined REDROGUE_FILES set "REDROGUE_FILES=%HERE%files"
+if not exist "%REDROGUE_FILES%" mkdir "%REDROGUE_FILES%" 2>nul
+if not defined REDROGUE_LOG set "REDROGUE_LOG=%HERE%redrogue.log"
+
 rem the arrow keys always move, whatever keys the player has chosen in the game.
 rem the rest are the game's default keys: space is the menu, f z x c v m 1 2 are hot keys
-start "" "%RUFFLE%" %MODE% --no-gui -Pautostart=1 --save-directory "%REDROGUE_SAVES%" ^
+"%RUFFLE%" %MODE% --no-gui -Pautostart=1 -Pfiles=1 --save-directory "%REDROGUE_SAVES%" ^
 	-B d-pad-up=up -B d-pad-down=down -B d-pad-left=left -B d-pad-right=right ^
 	-B south=space -B start=space ^
 	-B east=f -B west=z -B north=x ^
 	-B left-trigger=c -B right-trigger=v ^
 	-B left-trigger2=m -B right-trigger2=key1 ^
 	-B select=key2 ^
-	"%SWF%"
+	"%SWF%" > "%REDROGUE_LOG%" 2>&1
+
+rem files saved from the game come out of the player as lines of text: a name, then base64
+powershell -NoProfile -Command "Get-Content -LiteralPath $env:REDROGUE_LOG | ForEach-Object { if ($_ -match 'REDROGUE-FILE ([A-Za-z0-9_-][A-Za-z0-9._-]*) ([A-Za-z0-9+/=]+)') { $p = Join-Path $env:REDROGUE_FILES $matches[1]; $b = [Convert]::FromBase64String($matches[2]); $s = [IO.File]::Open($p, 'Append'); $s.Write($b, 0, $b.Length); $s.Close() } }"

@@ -79,11 +79,36 @@ if [ "${REDROGUE_DEBUG:-}" = 1 ]; then set -- "$@" -Pdebug=1 -Ptour="${REDROGUE_
 log=${REDROGUE_LOG:-$here/redrogue.log}
 if ! : > "$log" 2>/dev/null; then log=/dev/null; fi
 
-exec "$ruffle" "$@" --no-gui -Pautostart=1 \
+# screenshots, gifs, logs and epitaphs saved from the game's menu come out of the player as lines
+# of text (a name, then the contents in base64). They are written to the "files" folder next to
+# this script, so no file window has to be worked with a controller. Set REDROGUE_FILES to move it.
+files=${REDROGUE_FILES:-$here/files}
+collect() {
+	while IFS= read -r line; do
+		case "$line" in
+		*"REDROGUE-FILE "*)
+			rest=${line#*REDROGUE-FILE }
+			name=$(printf %s "${rest%% *}" | tr -cd 'A-Za-z0-9._-')
+			case "$name" in ""|.*) continue ;; esac
+			data=${rest#* }
+			# stop at the first character that is not base64 (the player may end a line with colour codes)
+			printf %s "${data%%[!A-Za-z0-9+/=]*}" | base64 -d >> "$files/$name" 2>/dev/null
+			;;
+		*) printf '%s\n' "$line" >> "$log" ;;
+		esac
+	done
+}
+if command -v base64 >/dev/null 2>&1 && mkdir -p "$files" 2>/dev/null && [ -w "$files" ]; then
+	set -- "$@" -Pfiles=1
+else
+	collect() { cat >> "$log"; }
+fi
+
+"$ruffle" "$@" --no-gui -Pautostart=1 \
 	-B d-pad-up=up -B d-pad-down=down -B d-pad-left=left -B d-pad-right=right \
 	-B south=space -B start=space \
 	-B east=f -B west=z -B north=x \
 	-B left-trigger=c -B right-trigger=v \
 	-B left-trigger2=m -B right-trigger2=key1 \
 	-B select=key2 \
-	"$swf" >"$log" 2>&1
+	"$swf" 2>&1 | collect

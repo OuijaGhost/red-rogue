@@ -18,6 +18,7 @@
 	import com.robotacid.ui.Console;
 	import com.robotacid.ui.Dialog;
 	import com.robotacid.ui.Editor;
+	import com.robotacid.ui.FileManager;
 	import com.robotacid.ui.menu.DeathMenu;
 	import com.robotacid.ui.menu.EditorMenuList;
 	import com.robotacid.ui.menu.GameMenu;
@@ -386,6 +387,9 @@
 					var launchParams:Object = stage.loaderInfo.parameters;
 					autoStart = launchParams.autostart == "1";
 					debugStart = launchParams.debug == "1";
+					// the launcher writes screenshots, logs and so on to a folder itself
+					FileManager.sendToLauncher = launchParams.files == "1";
+					FileManager.sentCallback = fileSent;
 					if(debugStart) tourLevels = int(launchParams.tour);
 					Key.setPadNames(launchParams.pad);
 				} catch(e:Error){}
@@ -409,6 +413,10 @@
 			// GAME INIT
 			
 			init();
+		}
+		
+		private function fileSent(fileName:String):void{
+			if(console) console.print("saved " + fileName.toLowerCase() + " to the files folder");
 		}
 		
 		/* Takes away the player's own right click menu. Listening for the right click is what stops the menu
