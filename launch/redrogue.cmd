@@ -15,6 +15,7 @@ rem
 rem Screenshots, gifs, logs and epitaphs saved from the game's menu are written to the "files"
 rem folder next to this script when the game is closed. Set REDROGUE_FILES to move it.
 rem What Ruffle says while the game runs is kept from the last run in redrogue.log.
+rem REDROGUE_ARGS is passed on to Ruffle as it is, for extra options.
 rem
 rem Controller: d-pad moves, A opens the menu (so does Start), and the other buttons are
 rem the hot keys. Ruffle does not map sticks.
@@ -62,7 +63,7 @@ if not defined REDROGUE_LOG set "REDROGUE_LOG=%HERE%redrogue.log"
 
 rem the arrow keys always move, whatever keys the player has chosen in the game.
 rem the rest are the game's default keys: space is the menu, f z x c v m 1 2 are hot keys
-"%RUFFLE%" %MODE% --no-gui -Pautostart=1 -Pfiles=1 --save-directory "%REDROGUE_SAVES%" ^
+"%RUFFLE%" %MODE% --no-gui -Pautostart=1 -Pfiles=1 %REDROGUE_ARGS% --save-directory "%REDROGUE_SAVES%" ^
 	-B d-pad-up=up -B d-pad-down=down -B d-pad-left=left -B d-pad-right=right ^
 	-B south=space -B start=space ^
 	-B east=f -B west=z -B north=x ^

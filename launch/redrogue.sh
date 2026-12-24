@@ -104,7 +104,9 @@ else
 	collect() { cat >> "$log"; }
 fi
 
-"$ruffle" "$@" --no-gui -Pautostart=1 \
+# REDROGUE_ARGS is passed on to Ruffle as it is, for extra options
+# shellcheck disable=SC2086
+"$ruffle" "$@" ${REDROGUE_ARGS:-} --no-gui -Pautostart=1 \
 	-B d-pad-up=up -B d-pad-down=down -B d-pad-left=left -B d-pad-right=right \
 	-B south=space -B start=space \
 	-B east=f -B west=z -B north=x \

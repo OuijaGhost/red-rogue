@@ -47,6 +47,7 @@
 	import flash.display.Bitmap;
 	import flash.display.BitmapData;
 	import flash.system.Capabilities;
+	import flash.system.fscommand;
 	import flash.display.DisplayObject;
 	import flash.display.DisplayObjectContainer;
 	import flash.display.Graphics;
@@ -184,6 +185,10 @@
 		// testing: with -Pdebug=1 -Ptour=N the game walks itself down N levels, a few seconds in each
 		public static var tourLevels:int = 0;
 		private var tourCount:int = 0;
+		// testing: with -Pdebug=1 -Pselftest=1 the game saves its settings, writes a small file through
+		// the launcher and closes itself, so a launcher can be checked without anyone at the controls
+		public static var selfTest:Boolean = false;
+		private var selfTestCount:int = 0;
 		private var smoothCount:int = 0;
 		public static const TOUR_DELAY:int = 150;
 		public var portalHash:Object;
@@ -391,6 +396,7 @@
 					FileManager.sendToLauncher = launchParams.files == "1";
 					FileManager.sentCallback = fileSent;
 					if(debugStart) tourLevels = int(launchParams.tour);
+					selfTest = debugStart && launchParams.selftest == "1";
 					Key.setPadNames(launchParams.pad);
 				} catch(e:Error){}
 			}
@@ -1143,6 +1149,12 @@
 			
 			// a bitmap forgets its smoothing when it is given a new image, so go over them now and then
 			if(UserData.settings.smoothScale && (++smoothCount & 31) == 0) smoothTree(this, true);
+			
+			if(selfTest && ++selfTestCount == 90){
+				UserData.push(true);
+				FileManager.save("self test: view " + WIDTH + "x" + HEIGHT + ", stage " + stage.stageWidth + "x" + stage.stageHeight + ", display " + stage.displayState + ", standalone " + standAlone, "selftest.txt");
+				fscommand("quit");
+			}
 			
 			if(tourLevels > 0 && state == GAME && !transition.active && player && player.active){
 				if(++tourCount >= TOUR_DELAY){
