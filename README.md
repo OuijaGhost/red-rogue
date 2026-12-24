@@ -11,7 +11,7 @@ the sound and the rules of the game are the author's and are not changed.
 ## What the fork adds
 
 - **Builds from the command line** with Apache Flex (`build.sh`). FlashDevelop is not needed.
-- **Wide screens.** On 16:10 and 16:9 the game shows more of the level instead of black
+- **Wide screens.** On 16:10, 16:9 and 21:9 the game shows more of the level instead of black
   bars. "Wide view" in the options turns this off; "sharp pixels" scales by whole numbers
   and "smooth scaling" softens the stretched picture.
 - **Controllers.** Launchers map a controller's d-pad and buttons to the game's keys, and

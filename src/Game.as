@@ -239,7 +239,8 @@
 		// the view is always HEIGHT tall, WIDTH is chosen from the shape of the window by fitView()
 		public static var WIDTH:Number = 320;
 		public static const MIN_WIDTH:Number = 320;
-		public static const MAX_WIDTH:Number = 428;
+		// 576 is 2.4 times the height: enough for 21:9 screens, which are a little wider than their name
+		public static const MAX_WIDTH:Number = 576;
 		public static const HEIGHT:Number = 240;
 		
 		// game key properties
@@ -436,7 +437,7 @@
 		private static function ignoreRightClick(e:Event):void{}
 
 		/* Chooses how wide the view is from the shape of the window: 4:3 gives the original
-		 * 320 pixels, wider windows show more of the level, up to 16:9.
+		 * 320 pixels, wider windows show more of the level, up to 21:9.
 		 *
 		 * Must be called before Game is created - the bitmaps the game draws to are sized from WIDTH */
 		public static function fitView(stage:Stage):void{

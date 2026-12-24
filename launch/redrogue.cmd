@@ -6,7 +6,7 @@ rem   launch\redrogue.cmd [game.swf]
 rem
 rem The game is looked for next to this script, then in ..\bin (where build.sh puts it).
 rem Ruffle is looked for next to this script, then on the PATH. Set RUFFLE to use another.
-rem Set REDROGUE_WINDOWED=1 to play in a window.
+rem Set REDROGUE_WINDOWED=1 to play in a window, or to a size such as 1280x536.
 rem
 rem Saves and settings are kept in the "saves" folder next to this script (the file is
 rem saves\localhost\red_rogue.sol), so copying the whole folder takes them along.
@@ -55,8 +55,10 @@ rem bring along a save made before the saves folder existed, from where Ruffle k
 for %%S in ("%SWF%") do set "OLDSAVE=%LOCALAPPDATA%\ruffle\SharedObjects\localhost\%%~pnxS\red_rogue.sol"
 if not exist "%REDROGUE_SAVES%\localhost\red_rogue.sol" if exist "%OLDSAVE%" copy /y "%OLDSAVE%" "%REDROGUE_SAVES%\localhost\red_rogue.sol" >nul
 set "MODE=--fullscreen"
-if "%REDROGUE_PAD%"=="1" set "MODE=%MODE% -Ppad=32:a,70:b,90:x,88:y,67:lb,86:rb,77:lt,49:rt,50:back"
 if defined REDROGUE_WINDOWED set "MODE=--width 1280 --height 720"
+rem a size such as 1280x536 in place of 1
+if defined REDROGUE_WINDOWED for /f "tokens=1,2 delims=x" %%W in ("%REDROGUE_WINDOWED%") do if not "%%X"=="" set "MODE=--width %%W --height %%X"
+if "%REDROGUE_PAD%"=="1" set "MODE=%MODE% -Ppad=32:a,70:b,90:x,88:y,67:lb,86:rb,77:lt,49:rt,50:back"
 
 if not defined REDROGUE_FILES set "REDROGUE_FILES=%HERE%files"
 if not exist "%REDROGUE_FILES%" mkdir "%REDROGUE_FILES%" 2>nul

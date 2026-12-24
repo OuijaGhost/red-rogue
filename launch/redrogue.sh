@@ -6,7 +6,7 @@
 #
 # The game is looked for next to this script, then in ../bin (where build.sh puts it).
 # Ruffle is looked for next to this script, then on the PATH. Set RUFFLE to use another.
-# Set REDROGUE_WINDOWED=1 to play in a window.
+# Set REDROGUE_WINDOWED=1 to play in a window, or to a size such as 1280x536.
 #
 # Saves and settings are kept in the "saves" folder next to this script (the file is
 # saves/localhost/red_rogue.sol), so copying the whole folder takes them along.
@@ -41,7 +41,10 @@ if [ -z "$ruffle" ]; then
 fi
 
 if [ -n "${REDROGUE_WINDOWED:-}" ]; then
-	set -- --width 1280 --height 720
+	case "$REDROGUE_WINDOWED" in
+	[0-9]*x[0-9]*) set -- --width "${REDROGUE_WINDOWED%%x*}" --height "${REDROGUE_WINDOWED#*x}" ;;
+	*) set -- --width 1280 --height 720 ;;
+	esac
 else
 	set -- --fullscreen
 fi
