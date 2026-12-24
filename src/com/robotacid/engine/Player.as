@@ -359,7 +359,9 @@
 			game.playerActionBar.setValue(attackCount, 1);
 			
 			// exiting and warning about keys requires a clean key press
-			exitKeyPressReady = Key.keysPressed == 0 || (game.dogmaticMode && !(dir & DOWN));
+			// a fresh press of down is enough - the original asked for every key to be released first, which a
+			// controller rarely manages: a thumb rolls across the d-pad and fingers rest on the triggers
+			exitKeyPressReady = !(dir & DOWN);
 			exitSwipeReady = (dir == 0 || (game.dogmaticMode && !(dir & DOWN))) && state == WALKING;
 			if(keyWarning && (Key.keysPressed == 0 || (game.dogmaticMode && !(dir & UP)))) keyWarning = false;
 			
