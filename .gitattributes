@@ -1,3 +1,4 @@
 launch/*.cmd text eol=crlf
 launch/*.sh text eol=lf
 build.sh text eol=lf
+launch/*.py text eol=lf
