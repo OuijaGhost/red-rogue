@@ -293,6 +293,8 @@
 			UserData.initSettings();
 			UserData.initGameState();
 			UserData.pull();
+			// the original 320 wide view can be chosen in the options - nothing is sized from WIDTH before this
+			if(!UserData.settings.wideView) WIDTH = MIN_WIDTH;
 			if(CLEAR_SAVE) UserData.gameState.dead = true;
 			// check the game is alive
 			if(UserData.gameState.dead) UserData.initGameState();
@@ -399,9 +401,12 @@
 		}
 		
 		/* Scales the game to fill the window and centers it, leaving black bars where the shapes differ */
-		private function fitStage(e:Event = null):void{
+		public function fitStage(e:Event = null):void{
+			if(MOBILE || !stage) return;
 			var s:Number = Math.min(stage.stageWidth / WIDTH, stage.stageHeight / HEIGHT);
 			if(!(s > 0)) s = 2;
+			// whole number scales keep every pixel the same size
+			if(UserData.settings.wholeScale && s >= 1) s = Math.floor(s);
 			scaleX = scaleY = s;
 			x = Math.round((stage.stageWidth - WIDTH * s) * 0.5);
 			y = Math.round((stage.stageHeight - HEIGHT * s) * 0.5);

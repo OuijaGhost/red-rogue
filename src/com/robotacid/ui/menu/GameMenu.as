@@ -111,6 +111,8 @@
 		public var consoleDirOption:MenuOption;
 		public var soundOption:MenuOption;
 		public var fullScreenOption:MenuOption;
+		public var wideViewOption:MenuOption;
+		public var wholeScaleOption:MenuOption;
 		public var menuMoveOption:MenuOption;
 		public var rngSeedOption:MenuOption;
 		
@@ -280,6 +282,10 @@
 			saveLogOption = new MenuOption("save log");
 			saveLogOption.help = "open a filebrowser to save this game's log to the desktop.";
 			var screenshakeOption:MenuOption = new MenuOption("screenshake", onOffList);
+			wideViewOption = new MenuOption("wide view", onOffList);
+			wideViewOption.help = "show more of the level on wide screens. turn off for the original view. takes effect when the game is next started.";
+			wholeScaleOption = new MenuOption("sharp pixels", onOffList);
+			wholeScaleOption.help = "scale the game by whole numbers only. every pixel is the same size, but the game may not fill the screen.";
 			rngSeedOption = new MenuOption("rng seed", rngSeedList);
 			rngSeedOption.help = "copying and setting the magic number that generates all of a single play's content.";
 			copySeedOption = new MenuOption("copy rng seed");
@@ -325,6 +331,8 @@
 			
 			optionsList.options.push(instructionsOption);
 			optionsList.options.push(fullScreenOption);
+			optionsList.options.push(wideViewOption);
+			optionsList.options.push(wholeScaleOption);
 			optionsList.options.push(saveSettingsOption);
 			optionsList.options.push(soundOption);
 			optionsList.options.push(screenshotOption);
@@ -528,6 +536,14 @@
 				
 			} else if(option.name == "music"){
 				onOffOption.state = SoundManager.music ? 0 : 1;
+				renderMenu();
+				
+			} else if(option == wideViewOption){
+				onOffOption.state = UserData.settings.wideView ? 0 : 1;
+				renderMenu();
+				
+			} else if(option == wholeScaleOption){
+				onOffOption.state = UserData.settings.wholeScale ? 0 : 1;
 				renderMenu();
 				
 			} else if(option.name == "screenshake"){
@@ -767,6 +783,16 @@
 						}
 					}
 				
+				// the view width is fixed when the game starts, so this is only saved here
+				} else if(previousMenuList.options[previousMenuList.selection] == wideViewOption){
+					UserData.settings.wideView = onOffOption.state != 0;
+					UserData.push(true);
+					
+				} else if(previousMenuList.options[previousMenuList.selection] == wholeScaleOption){
+					UserData.settings.wholeScale = onOffOption.state != 0;
+					UserData.push(true);
+					game.fitStage();
+					
 				// turning off screenshake
 				} else if(previousMenuList.options[previousMenuList.selection].name == "screenshake"){
 					UserData.settings.screenshakeOff = onOffOption.state == 0;

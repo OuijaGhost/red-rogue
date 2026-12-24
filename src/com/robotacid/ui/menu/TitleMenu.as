@@ -55,6 +55,8 @@ package com.robotacid.ui.menu {
 			// link direct to game menu objects - easier to keep consistent
 			optionsList.options.push(gameMenu.soundOption);
 			optionsList.options.push(gameMenu.fullScreenOption);
+			optionsList.options.push(gameMenu.wideViewOption);
+			optionsList.options.push(gameMenu.wholeScaleOption);
 			optionsList.options.push(gameMenu.controllerOption);
 			optionsList.options.push(gameMenu.rngSeedOption);
 			optionsList.options.push(gameMenu.resetOption);
@@ -88,6 +90,14 @@ package com.robotacid.ui.menu {
 				
 			} else if(option.name == "music"){
 				gameMenu.onOffOption.state = SoundManager.music ? 0 : 1;
+				renderMenu();
+				
+			} else if(option == gameMenu.wideViewOption){
+				gameMenu.onOffOption.state = UserData.settings.wideView ? 0 : 1;
+				renderMenu();
+				
+			} else if(option == gameMenu.wholeScaleOption){
+				gameMenu.onOffOption.state = UserData.settings.wholeScale ? 0 : 1;
 				renderMenu();
 				
 			} else if(option.name == "fullscreen"){
@@ -133,6 +143,16 @@ package com.robotacid.ui.menu {
 							SoundManager.fadeLoopSound("underworldMusic2");
 						}
 					}
+					
+				// the view width is fixed when the game starts, so this is only saved here
+				} else if(previousMenuList.options[previousMenuList.selection] == gameMenu.wideViewOption){
+					UserData.settings.wideView = gameMenu.onOffOption.state != 0;
+					UserData.push(true);
+					
+				} else if(previousMenuList.options[previousMenuList.selection] == gameMenu.wholeScaleOption){
+					UserData.settings.wholeScale = gameMenu.onOffOption.state != 0;
+					UserData.push(true);
+					game.fitStage();
 					
 				// toggle fullscreen
 				} else if(previousMenuList.options[previousMenuList.selection].name == "fullscreen"){

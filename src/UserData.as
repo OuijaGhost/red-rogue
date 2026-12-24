@@ -232,6 +232,8 @@ package {
 				sfx:true,
 				music:true,
 				screenshakeOff:false,
+				wideView:true,
+				wholeScale:false,
 				autoSortInventory:true,
 				menuMoveSpeed:4,
 				consoleScrollDir: -1,

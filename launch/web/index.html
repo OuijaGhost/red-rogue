@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Red Rogue</title>
+<style>
+	html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+	#game { position: fixed; inset: 0; }
+	#game ruffle-player { width: 100%; height: 100%; }
+	#note { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+		color: #a00; font: 16px monospace; text-align: center; padding: 1em; }
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="note"></div>
+<script>
+// Plays game.swf (next to this page) in Ruffle. Ruffle is taken from the "ruffle" folder
+// next to this page if it is there, otherwise from Ruffle's own package on unpkg.
+window.RufflePlayer = window.RufflePlayer || {};
+window.RufflePlayer.config = {
+	autoplay: "on",
+	unmuteOverlay: "hidden",
+	splashScreen: false,
+	letterbox: "off",
+	contextMenu: "rightClickOnly",
+	warnOnUnsupportedContent: false
+};
+function note(text) {
+	var n = document.getElementById("note");
+	n.textContent = text;
+	n.style.display = "flex";
+}
+function start() {
+	var player = window.RufflePlayer.newest().createPlayer();
+	document.getElementById("game").appendChild(player);
+	player.load({ url: "game.swf" }).catch(function () {
+		note("game.swf was not found next to this page.");
+	});
+	player.focus();
+}
+function loadRuffle(src, fallback) {
+	var s = document.createElement("script");
+	s.src = src;
+	s.onload = start;
+	s.onerror = function () {
+		if (fallback) loadRuffle(fallback, null);
+		else note("Ruffle could not be loaded.");
+	};
+	document.head.appendChild(s);
+}
+if (location.protocol === "file:") {
+	note("Open this page through a web server. Browsers do not let a page read game.swf straight from a folder.");
+} else {
+	loadRuffle("ruffle/ruffle.js", "https://unpkg.com/@ruffle-rs/ruffle");
+}
+</script>
+</body>
+</html>
