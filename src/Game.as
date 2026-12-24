@@ -170,6 +170,11 @@
 		public var deepestLevelReached:int;
 		public var forceFocus:Boolean = true;
 		public static var autoStart:Boolean = false;
+		public static var debugStart:Boolean = false;
+		// testing: with -Pdebug=1 -Ptour=N the game walks itself down N levels, a few seconds in each
+		public static var tourLevels:int = 0;
+		private var tourCount:int = 0;
+		public static const TOUR_DELAY:int = 150;
 		public var portalHash:Object;
 		public var dogmaticMode:Boolean;
 		public var playerSelectedMusic:String;
@@ -370,6 +375,8 @@
 				try{
 					var launchParams:Object = stage.loaderInfo.parameters;
 					autoStart = launchParams.autostart == "1";
+					debugStart = launchParams.debug == "1";
+					if(debugStart) tourLevels = int(launchParams.tour);
 					Key.setPadNames(launchParams.pad);
 				} catch(e:Error){}
 			}
@@ -583,6 +590,9 @@
 				//gameMenu.addDebugOption();
 				//if(fpsText) fpsText.visible = true;
 			}
+			
+			// -Pdebug=1 on the command line adds the debug menu and the fps counter, for testing
+			if(debugStart) gameMenu.addDebugOption();
 			
 			if(!focusPrompt){
 				createFocusPrompt();
@@ -1081,6 +1091,22 @@
 		private function main(e:Event):void {
 			
 			if(fpsText && fpsText.visible) fpsText.text = "fps:" + FPS.value;
+			
+			if(tourLevels > 0 && state == GAME && !transition.active && player && player.active){
+				if(++tourCount >= TOUR_DELAY){
+					tourCount = 0;
+					tourLevels--;
+					trace("tour: leaving level " + map.level);
+					if(player.collider.world) world.removeCollider(player.collider);
+					gameMenu.actionsOption.active = false;
+					gameMenu.inventoryOption.active = false;
+					gameMenu.update();
+					Player.previousLevel = map.level;
+					Player.previousPortalType = Portal.STAIRS;
+					Player.previousMapType = Map.MAIN_DUNGEON;
+					setLevel(map.level + 1, Portal.STAIRS);
+				}
+			}
 			
 			// copy out these debug tools when needed
 			//var t:int = getTimer();

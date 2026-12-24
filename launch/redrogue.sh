@@ -72,6 +72,13 @@ if [ "$pad" = 1 ]; then
 	fi
 fi
 
+# for testing: the game's debug menu and fps counter
+if [ "${REDROGUE_DEBUG:-}" = 1 ]; then set -- "$@" -Pdebug=1 -Ptour="${REDROGUE_TOUR:-0}"; fi
+
+# what Ruffle says while the game runs is kept from the last run, to look at after a problem
+log=${REDROGUE_LOG:-$here/redrogue.log}
+if ! : > "$log" 2>/dev/null; then log=/dev/null; fi
+
 exec "$ruffle" "$@" --no-gui -Pautostart=1 \
 	-B d-pad-up=up -B d-pad-down=down -B d-pad-left=left -B d-pad-right=right \
 	-B south=space -B start=space \
@@ -79,4 +86,4 @@ exec "$ruffle" "$@" --no-gui -Pautostart=1 \
 	-B left-trigger=c -B right-trigger=v \
 	-B left-trigger2=m -B right-trigger2=key1 \
 	-B select=key2 \
-	"$swf"
+	"$swf" >"$log" 2>&1
