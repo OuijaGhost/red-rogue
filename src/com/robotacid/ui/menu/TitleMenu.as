@@ -152,11 +152,11 @@ package com.robotacid.ui.menu {
 						}
 					}
 					
-				// the view width is fixed when the game starts, so this is only saved here
 				} else if(previousMenuList.options[previousMenuList.selection] == gameMenu.wideViewOption){
 					UserData.settings.wideView = gameMenu.onOffOption.state != 0;
 					UserData.push(true);
-					
+					game.fitStage();
+
 				} else if(previousMenuList.options[previousMenuList.selection] == gameMenu.wholeScaleOption){
 					UserData.settings.wholeScale = gameMenu.onOffOption.state != 0;
 					if(UserData.settings.wholeScale) UserData.settings.smoothScale = false;

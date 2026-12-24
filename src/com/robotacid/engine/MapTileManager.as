@@ -49,7 +49,9 @@
 		public var viewWidth:Number;
 		public var viewHeight:Number;
 		public var tilesWidth:int;
-		public var tilesHeight:int;
+		// set when the view changes width - the next main() adds and removes columns on both sides
+		public var refit:Boolean = false;
+public var tilesHeight:int;
 		public var lastCanvasMapX:int;
 		public var lastCanvasMapY:int;
 		public var scrollTopleftX:int;
@@ -362,7 +364,7 @@
 				if(updateLayer[i]){
 					if(scrollX){
 						// scroll left - adding to the left, destroying on the right, canvas moving right
-						if(canvasMapX > lastCanvasMapX){
+						if(canvasMapX > lastCanvasMapX || refit){
 							if(mapColsIndex[0] > 0 && mapColsIndex[0] > -canvasMapX - borderX[i]){
 								diff = mapColsIndex[0] - ( -canvasMapX - borderX[i]);
 								while(diff > 0){
@@ -392,7 +394,7 @@
 							}
 						}
 						// scroll right - adding to the right, destroying on the left, canvas moving left
-						if(canvasMapX < lastCanvasMapX){
+						if(canvasMapX < lastCanvasMapX || refit){
 							if(mapColsIndex[mapColsIndex.length-1] < width-1 && mapColsIndex[mapColsIndex.length-1] < -canvasMapX + tilesWidth + borderX[i]){
 								diff = (-canvasMapX + tilesWidth + borderX[i]) - mapColsIndex[mapColsIndex.length-1];
 								while(diff > 0){
@@ -488,7 +490,8 @@
 			}
 			lastCanvasMapX = canvasMapX;
 			lastCanvasMapY = canvasMapY;
-		}
+			refit = false;
+}
 		// LEFT RIGHT PUSHER POPPERS =========================================================
 		
 		/* Add a column of content left of view */

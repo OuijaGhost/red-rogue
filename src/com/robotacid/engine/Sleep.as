@@ -72,10 +72,16 @@ package com.robotacid.engine {
 			textBox.alignVert = "center";
 			addChild(textBox);
 			graphics.beginFill(0);
-			graphics.drawRect(0, 0, Game.WIDTH, Game.HEIGHT);
+			// as wide as the view can get, it may change width
+			graphics.drawRect(0, 0, Game.MAX_WIDTH, Game.HEIGHT);
 			visible = false;
 		}
-		
+
+		/* Fits the text to the view when it changes width */
+		public function fitView():void{
+			textBox.setSize(Game.WIDTH, textBox.height);
+		}
+
 		public function main():void{
 			
 			// get the minion to a position where it can sleep

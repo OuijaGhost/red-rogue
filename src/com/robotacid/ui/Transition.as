@@ -35,6 +35,11 @@ package com.robotacid.ui {
 			addChild(textBox);
 		}
 		
+		/* Centers the text again when the view changes width */
+		public function fitView():void{
+			textBox.x = Game.WIDTH * 0.5 - textBox.width * 0.5;
+		}
+
 		public function main():void{
 			// fade in text and delay
 			if(alpha == 1 && textBox.visible){
@@ -89,7 +94,8 @@ package com.robotacid.ui {
 			this.forceComplete = forceComplete;
 			active = true;
 			graphics.beginFill(0);
-			graphics.drawRect(0, 0, Game.WIDTH, Game.HEIGHT);
+			// as wide as the view can get, it may change width during the fade
+			graphics.drawRect(0, 0, Game.MAX_WIDTH, Game.HEIGHT);
 			graphics.endFill();
 			if(skipToBlack){
 				dir = -1;

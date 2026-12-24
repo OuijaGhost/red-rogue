@@ -287,6 +287,27 @@
 			if(trunk) setTrunk(trunk);
 		}
 		
+		/* Lays the menu out again for a view of a different width */
+		public function setWidth(width:Number):void{
+			if(width == _width) return;
+			_width = width;
+			maskShape.graphics.clear();
+			maskShape.graphics.beginFill(0xFF0000);
+			maskShape.graphics.drawRect(0, 0, _width, _height);
+			maskShape.graphics.endFill();
+			help.setSize(Game.WIDTH - (Game.MOBILE ? 32 : 0), 36);
+			textHolder.x = (-LIST_WIDTH * 0.5 + _width * 0.5) >> 0;
+			selectionWindow.x = -selectionWindow.width * 0.5 + _width * 0.5;
+			selectionCopyBitmap.x = selectionWindow.x;
+			selectionWindowTaperNext.x = selectionWindow.x + selectionWindow.width;
+			selectionWindowTaperPrevious.x = selectionWindow.x - selectionWindowTaperPrevious.width;
+			selectText.x = textHolder.x + nextTextBox.x;
+			movementMovieClips[UP_MOVE].x = (selectionWindow.x + selectionWindow.width * 0.5) >> 0;
+			movementMovieClips[RIGHT_MOVE].x = selectionWindow.x + selectionWindow.width;
+			movementMovieClips[DOWN_MOVE].x = 1 + (selectionWindow.x + selectionWindow.width * 0.5) >> 0;
+			movementMovieClips[LEFT_MOVE].x = selectionWindow.x;
+		}
+
 		/* Overridden to perform actions the menu selects */
 		public function executeSelection():void{
 			

@@ -237,7 +237,8 @@
 		public static const UNFOCUSED:int = 6;
 		
 		// the view is always HEIGHT tall, WIDTH is chosen from the shape of the window by fitView()
-		public static var WIDTH:Number = 320;
+		// and follows the window as it changes shape - see resizeView()
+public static var WIDTH:Number = 320;
 		public static const MIN_WIDTH:Number = 320;
 		// 576 is 2.4 times the height: enough for 21:9 screens, which are a little wider than their name
 		public static const MAX_WIDTH:Number = 576;
@@ -316,9 +317,9 @@
 			UserData.initSettings();
 			UserData.initGameState();
 			UserData.pull();
-			// the original 320 wide view can be chosen in the options - nothing is sized from WIDTH before this
+			// the original 320 wide view can be chosen in the options
 			if(!UserData.settings.wideView) WIDTH = MIN_WIDTH;
-			if(CLEAR_SAVE) UserData.gameState.dead = true;
+if(CLEAR_SAVE) UserData.gameState.dead = true;
 			// check the game is alive
 			if(UserData.gameState.dead) UserData.initGameState();
 			
@@ -439,24 +440,90 @@
 		/* Chooses how wide the view is from the shape of the window: 4:3 gives the original
 		 * 320 pixels, wider windows show more of the level, up to 21:9.
 		 *
-		 * Must be called before Game is created - the bitmaps the game draws to are sized from WIDTH */
+		 * Called before Game is created, so everything starts out the right size */
 		public static function fitView(stage:Stage):void{
 			stage.scaleMode = StageScaleMode.NO_SCALE;
 			stage.align = StageAlign.TOP_LEFT;
+			WIDTH = widthFor(stage);
+		}
+
+		/* The view width that suits the shape of the window */
+		public static function widthFor(stage:Stage):Number{
 			var w:Number = stage.stageWidth;
 			var h:Number = stage.stageHeight;
-			if(!(w > 0 && h > 0)) return;
+			if(!(w > 0 && h > 0)) return WIDTH;
 			var n:int = Math.floor(HEIGHT * w / h + 0.01);
 			n -= n % 2;
 			if(n < MIN_WIDTH) n = MIN_WIDTH;
 			if(n > MAX_WIDTH) n = MAX_WIDTH;
-			WIDTH = n;
+			return n;
 		}
-		
-		/* Scales the game to fill the window and centers it, leaving black bars where the shapes differ */
+
+		/* Changes the width of the view while the game is running - when the window changes shape,
+		 * fullscreen is toggled or the "wide view" option is changed.
+		 *
+		 * The layers the level is drawn to are MAX_WIDTH wide from the start and only shown through
+		 * a WIDTH wide window, so nothing the level's objects hold on to has to be replaced. What is
+		 * left is to move or re-make the things laid out from the edges or the middle of the view */
+		public function resizeView(n:Number):void{
+			if(MOBILE || n == WIDTH) return;
+			WIDTH = n;
+			scrollRect = new Rectangle(0, 0, WIDTH, HEIGHT);
+			var mid:Function = function(d:DisplayObject):void{
+				if(d) d.x = ((WIDTH - d.width) * 0.5) >> 0;
+			};
+			try{
+				// title and click to play screens
+				if(titleGfx) mid(titleGfx.getChildAt(0));
+				mid(titlePressMenuText);
+				if(focusPrompt){
+					mid((focusPrompt.getChildAt(0) as Sprite).getChildAt(0));
+					mid(focusPrompt.getChildAt(1));
+				}
+				// interface
+				if(console) console.fitView();
+				if(enemyHealthBar) enemyHealthBar.x = WIDTH - 32;
+				if(fpsText) fpsText.x = WIDTH - (fpsText.width + 2);
+				if(gameMenu) gameMenu.setWidth(WIDTH);
+				if(deathMenu) deathMenu.setWidth(WIDTH);
+				if(playerConsumedMenu) playerConsumedMenu.setWidth(WIDTH);
+				if(titleMenu) titleMenu.setWidth(WIDTH);
+				if(dialog) dialog.x = WIDTH * 0.5;
+				if(transition) transition.fitView();
+				if(sleep) sleep.fitView();
+				if(instructions) instructions.x = ((WIDTH - MIN_WIDTH) * 0.5) >> 0;
+				if(epilogue) epilogue.fitView();
+				if(player && player.brain is PlayerBrain) (player.brain as PlayerBrain).fitView();
+				// the level
+				if(renderer){
+					if(renderer.blockRect) renderer.blockRect.width = WIDTH;
+					if(renderer.camera) renderer.camera.viewWidth = WIDTH;
+					// jump to the new position, panning there would show the edge of what is drawn
+					renderer.snapCamera = true;
+				}
+				if(mapTileManager){
+					mapTileManager.viewWidth = WIDTH;
+					mapTileManager.tilesWidth = Math.ceil(WIDTH * INV_SCALE);
+					mapTileManager.refit = true;
+				}
+				// the level is only drawn while the game is running, draw it now if it is on show
+				// behind a menu
+				if(
+					(state == MENU || state == INSTRUCTIONS || state == UNFOCUSED) &&
+					transition && !transition.active && player && map && mapTileManager && lightMap &&
+					renderer && renderer.bitmap && renderer.bitmap.parent
+				) renderer.main();
+			} catch(e:Error){
+				trace("resize view: " + e);
+			}
+		}
+
+		/* Fits the game to the window: widens or narrows the view to the window's shape, scales it to fill
+		 * the window and centers it, leaving black bars where the shapes differ */
 		public function fitStage(e:Event = null):void{
 			if(MOBILE || !stage) return;
-			var s:Number = Math.min(stage.stageWidth / WIDTH, stage.stageHeight / HEIGHT);
+			resizeView(UserData.settings.wideView ? widthFor(stage) : MIN_WIDTH);
+var s:Number = Math.min(stage.stageWidth / WIDTH, stage.stageHeight / HEIGHT);
 			if(!(s > 0)) s = 2;
 			// whole number scales keep every pixel the same size
 			if(UserData.settings.wholeScale && s >= 1) s = Math.floor(s);
@@ -579,7 +646,8 @@
 				addChild(instructionsHolder);
 				
 			} else if(state == TITLE){
-				addChild(getTitleGfx());
+				titleGfx = getTitleGfx();
+				addChild(titleGfx);
 				titlePressMenuText = new TextBox(Menu.LIST_WIDTH * 2, 12, Dialog.ROLL_OUT_COL);
 				titlePressMenuText.align = "center";
 				titlePressMenuText.text = "press menu " + (Game.MOBILE ? "button" : "key (" + Key.label(Key.custom[MENU_KEY]) + ")") + " to begin";
@@ -1527,14 +1595,13 @@
 			pressMenuText.y = HEIGHT - (pressMenuText.height + 2);
 			menuText.y = pressMenuText.y - (menuText.height + 5);
 			mc.x = ((WIDTH - MIN_WIDTH) * 0.5) >> 0;
-			// cover the wider sides of the view, which the 320 wide splash does not reach
-			if(mc.x > 0){
-				mc.graphics.beginFill(0x0);
-				mc.graphics.drawRect(-mc.x, 0, mc.x, HEIGHT);
-				mc.graphics.drawRect(MIN_WIDTH, 0, WIDTH - MIN_WIDTH - mc.x, HEIGHT);
-				mc.graphics.endFill();
-			}
-			instructions = mc;
+			// cover the wider sides of the view, which the 320 wide splash does not reach - as far as
+			// the view can ever go, it may change width while this is up
+			mc.graphics.beginFill(0x0);
+			mc.graphics.drawRect(-MAX_WIDTH, 0, MAX_WIDTH, HEIGHT);
+			mc.graphics.drawRect(MIN_WIDTH, 0, MAX_WIDTH, HEIGHT);
+			mc.graphics.endFill();
+instructions = mc;
 			instructionsHolder.addChild(instructions);
 			
 			if(missileButton) missileButton.alpha = 0;
@@ -1548,9 +1615,10 @@
 			focusPrompt = new Sprite();
 			focusPrompt.addChild(getTitleGfx());
 			
-			var clickToPlayText:TextBox = new TextBox(WIDTH, 12, 0x0, 0x0);
+			var clickToPlayText:TextBox = new TextBox(MIN_WIDTH, 12, 0x0, 0x0);
+			clickToPlayText.x = ((WIDTH - MIN_WIDTH) * 0.5) >> 0;
 			clickToPlayText.align = "center";
-			clickToPlayText.text = (MOBILE ? "tap" : "click") + " to play";
+clickToPlayText.text = (MOBILE ? "tap" : "click") + " to play";
 			clickToPlayText.bitmapData.colorTransform(clickToPlayText.bitmapData.rect, RED_COL);
 			focusPrompt.addChild(clickToPlayText);
 			clickToPlayText.y = (HEIGHT * 0.5) + 10;
@@ -1566,7 +1634,7 @@
 		public function getTitleGfx():Sprite{
 			var sprite:Sprite = new Sprite();
 			sprite.graphics.beginFill(0x0);
-			sprite.graphics.drawRect(0, 0, WIDTH, HEIGHT);
+			sprite.graphics.drawRect(0, 0, MAX_WIDTH, HEIGHT);
 			var titleB:Bitmap;
 			if(UserData.settings.playerConsumed){
 				titleB = new library.BannerFailB();

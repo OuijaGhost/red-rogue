@@ -74,6 +74,27 @@
 			addEventListener(Event.ENTER_FRAME, main, false, 0, true);
 		}
 		
+		/* Makes the console as wide as the view, keeping the text it shows */
+		public function fitView():void{
+			var w:int = Game.WIDTH;
+			if(bitmapData.width == w) return;
+			var old:BitmapData = bitmapData;
+			var fresh:BitmapData = new BitmapData(w, HEIGHT, true, BACKGROUND_COL);
+			fresh.copyPixels(old, old.rect, new Point());
+			// rub out the old right hand border
+			if(w > old.width) fresh.fillRect(new Rectangle(old.width - 1, 1, 1, HEIGHT - 2), BACKGROUND_COL);
+			border = fresh.clone();
+			border.fillRect(border.rect, BORDER_COL);
+			border.fillRect(new Rectangle(1, 1, w - 2, HEIGHT - 2), 0x0);
+			fresh.copyPixels(border, border.rect, new Point(), null, null, true);
+			bitmapData = fresh;
+			old.dispose();
+			var str:String = textBox.text;
+			textBox = new TextBox(w, LINE_SPACING + 1, BACKGROUND_COL, BACKGROUND_COL);
+			textBox.wordWrap = false;
+			if(str) textBox.text = str;
+		}
+
 		public function main(e:Event = null):void{
 			if(scrollDir == 1){
 				if(scrollPoint.y < 0){

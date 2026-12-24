@@ -19,15 +19,27 @@
 		
 		public function PlayerBrain(char:Character, leader:Character = null) {
 			super(char, PLAYER, leader);
-			// built here because Game.WIDTH is chosen at start up
+			// as wide as the view can get - only a Game.WIDTH wide window of the game is ever shown
+			confusionOverlay = new Bitmap(new BitmapData(Game.MAX_WIDTH, Game.HEIGHT, true, 0x0));
+			fitView();
+		}
+
+		/* The mirror images flip around the width of the view, which can change as the game runs */
+		public function fitView():void{
 			CONFUSION_SCALE_TRANSFORMS = Vector.<Matrix>([
 				new Matrix(-1, 0, 0, 1, Game.WIDTH, 0),
 				new Matrix(1, 0, 0, -1, 0, Game.HEIGHT),
 				new Matrix(-1, 0, 0, -1, Game.WIDTH, Game.HEIGHT)
 			]);
-			confusionOverlay = new Bitmap(new BitmapData(Game.WIDTH, Game.HEIGHT, true, 0x0));
+			if(confusionOverlay.parent){
+				var m:Matrix = confusionOverlay.transform.matrix;
+				if(m.a < 0){
+					m.tx = Game.WIDTH;
+					confusionOverlay.transform.matrix = m;
+				}
+			}
 		}
-		
+
 		override public function main():void {
 			
 			// check confusion state

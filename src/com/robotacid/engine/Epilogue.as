@@ -54,10 +54,17 @@ package com.robotacid.engine {
 			addChild(textBox);
 			addChild(prompt);
 			graphics.beginFill(0);
-			graphics.drawRect(0, 0, Game.WIDTH, Game.HEIGHT);
+			// as wide as the view can get, it may change width
+			graphics.drawRect(0, 0, Game.MAX_WIDTH, Game.HEIGHT);
 			textBox.text = currentStr;
 		}
-		
+
+		/* Fits the text to the view when it changes width */
+		public function fitView():void{
+			textBox.setSize(Game.WIDTH, Game.HEIGHT);
+			prompt.setSize(Game.WIDTH - 10, 11);
+		}
+
 		public function main():void{
 			if(state == IDLE){
 				if(Key.customDown(Game.MENU_KEY)){

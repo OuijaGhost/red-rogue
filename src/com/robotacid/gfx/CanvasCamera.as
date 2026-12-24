@@ -28,8 +28,8 @@
 		public var delayedTargetPos:Point;
 		public var interpolation:Number;
 		
-		private var viewWidth:Number;
-		private var viewHeight:Number;
+		public var viewWidth:Number;
+private var viewHeight:Number;
 		
 		public static const DEFAULT_INTERPOLATION:Number = 0.2;
 		public static const INTERFACE_BORDER_TOP:Number = 30;

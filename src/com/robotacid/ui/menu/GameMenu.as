@@ -290,7 +290,7 @@
 			}
 			var screenshakeOption:MenuOption = new MenuOption("screenshake", onOffList);
 			wideViewOption = new MenuOption("wide view", onOffList);
-			wideViewOption.help = "show more of the level on wide screens. turn off for the original view. takes effect when the game is next started.";
+			wideViewOption.help = "show more of the level on wide screens. turn off for the original view.";
 			closeGameOption = new MenuOption("quit game");
 			closeGameOption.help = "close the game.";
 			closeGameOption.recordable = false;
@@ -802,11 +802,11 @@
 						}
 					}
 				
-				// the view width is fixed when the game starts, so this is only saved here
 				} else if(previousMenuList.options[previousMenuList.selection] == wideViewOption){
 					UserData.settings.wideView = onOffOption.state != 0;
 					UserData.push(true);
-					
+					game.fitStage();
+
 				} else if(previousMenuList.options[previousMenuList.selection] == wholeScaleOption){
 					UserData.settings.wholeScale = onOffOption.state != 0;
 					if(UserData.settings.wholeScale) UserData.settings.smoothScale = false;
