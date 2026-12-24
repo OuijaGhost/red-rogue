@@ -1411,6 +1411,13 @@
 			pressMenuText.y = HEIGHT - (pressMenuText.height + 2);
 			menuText.y = pressMenuText.y - (menuText.height + 5);
 			mc.x = ((WIDTH - MIN_WIDTH) * 0.5) >> 0;
+			// cover the wider sides of the view, which the 320 wide splash does not reach
+			if(mc.x > 0){
+				mc.graphics.beginFill(0x0);
+				mc.graphics.drawRect(-mc.x, 0, mc.x, HEIGHT);
+				mc.graphics.drawRect(MIN_WIDTH, 0, WIDTH - MIN_WIDTH - mc.x, HEIGHT);
+				mc.graphics.endFill();
+			}
 			instructions = mc;
 			instructionsHolder.addChild(instructions);
 			
