@@ -39,10 +39,51 @@ package com.robotacid.ui {
 		private static const OUT_CHUNK:int = 30000;
 		private static const B64:String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 		
+		private static var airChecked:Boolean = false;
+		private static var airFound:Boolean = false;
+		
+		/* True when the game runs under Adobe AIR, which can write files itself. The classes are looked
+		 * up by name so the same game still builds for and runs in a Flash player, where they do not exist */
+		public static function get air():Boolean{
+			if(!airChecked){
+				airChecked = true;
+				try{
+					airFound = Boolean(getDefinitionByName("flash.filesystem.File"));
+				} catch(e:Error){}
+			}
+			return airFound;
+		}
+		
+		/* True when files go to a folder without asking where */
+		public static function get toFolder():Boolean{
+			return sendToLauncher || air;
+		}
+		
+		/* The folder those files go to, for the help text */
+		public static function get folderName():String{
+			return air ? "documents/red rogue" : "the files folder next to the game";
+		}
+		
+		/* Under AIR: writes the file to "Red Rogue" in the Documents folder */
+		private static function writeNative(bytes:ByteArray, fileName:String):Boolean{
+			try{
+				var FileClass:Class = getDefinitionByName("flash.filesystem.File") as Class;
+				var StreamClass:Class = getDefinitionByName("flash.filesystem.FileStream") as Class;
+				var folder:* = FileClass["documentsDirectory"].resolvePath("Red Rogue");
+				folder.createDirectory();
+				var stream:* = new StreamClass();
+				stream.open(folder.resolvePath(fileName), "write");
+				stream.writeBytes(bytes);
+				stream.close();
+				return true;
+			} catch(e:Error){}
+			return false;
+		}
+		
 		/* Saves a file via FileReference */
 		public static function save(data:*, defaultFileName:String):void{
-			if(sendToLauncher && send(data, defaultFileName)) return;
-			fileReference.addEventListener(Event.SELECT, cancelFile);
+			if(toFolder && send(data, defaultFileName)) return;
+fileReference.addEventListener(Event.SELECT, cancelFile);
 			fileReference.addEventListener(Event.CANCEL, cancelFile);
 			fileReference.save(data, defaultFileName);
 		}
@@ -51,11 +92,13 @@ package com.robotacid.ui {
 		 * in base64, a piece to a line. Returns false if the player gives no way to write a line */
 		private static function send(data:*, defaultFileName:String):Boolean{
 			var out:Function;
-			try{
-				out = getDefinitionByName("trace") as Function;
-			} catch(e:Error){}
-			if(!Boolean(out)) return false;
-			
+			if(!air){
+				try{
+					out = getDefinitionByName("trace") as Function;
+				} catch(e:Error){}
+				if(!Boolean(out)) return false;
+			}
+
 			var bytes:ByteArray;
 			if(data is ByteArray) bytes = data as ByteArray;
 			else {
@@ -68,10 +111,14 @@ package com.robotacid.ui {
 			var dot:int = defaultFileName.lastIndexOf(".");
 			var fileName:String = dot > 0 ? defaultFileName.substr(0, dot) + "-" + stamp + defaultFileName.substr(dot) : defaultFileName + "-" + stamp;
 			
-			for(var i:int = 0; i < bytes.length; i += OUT_CHUNK){
-				out(OUT_MARK + fileName + " " + base64(bytes, i, Math.min(OUT_CHUNK, bytes.length - i)));
+			if(air){
+				if(!writeNative(bytes, fileName)) return false;
+			} else {
+				for(var i:int = 0; i < bytes.length; i += OUT_CHUNK){
+					out(OUT_MARK + fileName + " " + base64(bytes, i, Math.min(OUT_CHUNK, bytes.length - i)));
+				}
 			}
-			if(Boolean(sentCallback)) sentCallback(fileName);
+if(Boolean(sentCallback)) sentCallback(fileName);
 			return true;
 		}
 		

@@ -48,6 +48,7 @@
 	import flash.display.BitmapData;
 	import flash.system.Capabilities;
 	import flash.system.fscommand;
+	import flash.utils.getDefinitionByName;
 	import flash.display.DisplayObject;
 	import flash.display.DisplayObjectContainer;
 	import flash.display.Graphics;
@@ -401,7 +402,16 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 					selfTest = debugStart && launchParams.selftest == "1";
 					Key.setPadNames(launchParams.pad);
 				} catch(e:Error){}
-			}
+				// as its own program (Adobe AIR) there is no launcher and no page to click on
+				if(FileManager.air){
+					autoStart = true;
+					FileManager.sentCallback = fileSent;
+					// words after the program's name on a command line: "RedRogue windowed"
+					try{
+						(getDefinitionByName("flash.desktop.NativeApplication") as Class)["nativeApplication"].addEventListener("invoke", airInvoked);
+					} catch(e:Error){}
+				}
+}
 			
 			// GRAPHICS INIT
 			
@@ -424,9 +434,37 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 		}
 		
 		private function fileSent(fileName:String):void{
-			if(console) console.print("saved " + fileName.toLowerCase() + " to the files folder");
+			if(console) console.print("saved " + fileName.toLowerCase() + " to " + (FileManager.air ? FileManager.folderName : "the files folder"));
 		}
 		
+		/* Under Adobe AIR this is told how the program was started. The game goes fullscreen, as the launchers
+		 * do, unless "windowed" is on the command line. "selftest" does what -Pselftest=1 does for a launcher:
+		 * saves the settings, writes a line about the screen to selftest.txt and closes, to check a build works */
+		private var airStarted:Boolean = false;
+		private function airInvoked(e:Event):void{
+			try{
+				var args:Array = e["arguments"] as Array;
+				if(args && args.indexOf("selftest") > -1) selfTest = true;
+				if(!airStarted){
+					airStarted = true;
+					if(!(args && args.indexOf("windowed") > -1)){
+						stage.displayState = "fullScreenInteractive";
+						fullscreenOn = true;
+					}
+				}
+			} catch(e:Error){}
+		}
+		
+		/* Closes the game: Adobe AIR has its own way, a Flash player takes the old "quit" command */
+		public static function quitProgram():void{
+			try{
+				var app:Class = getDefinitionByName("flash.desktop.NativeApplication") as Class;
+				app["nativeApplication"].exit();
+				return;
+			} catch(e:Error){}
+			fscommand("quit");
+		}
+
 		/* Takes away the player's own right click menu. Listening for the right click is what stops the menu
 		 * opening; hiding the default items covers players that open one anyway */
 		public static function hidePlayerMenu(stage:Stage):void{
@@ -1222,7 +1260,7 @@ var s:Number = Math.min(stage.stageWidth / WIDTH, stage.stageHeight / HEIGHT);
 			if(selfTest && ++selfTestCount == 90){
 				UserData.push(true);
 				FileManager.save("self test: view " + WIDTH + "x" + HEIGHT + ", stage " + stage.stageWidth + "x" + stage.stageHeight + ", display " + stage.displayState + ", standalone " + standAlone, "selftest.txt");
-				fscommand("quit");
+				quitProgram();
 			}
 			
 			if(tourLevels > 0 && state == GAME && !transition.active && player && player.active){

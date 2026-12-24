@@ -284,10 +284,10 @@
 			recordGifOption.help = "record a 4 second animation of action around the player.";
 			saveLogOption = new MenuOption("save log");
 			saveLogOption.help = "open a filebrowser to save this game's log to the desktop.";
-			if(FileManager.sendToLauncher){
-				screenshotOption.help = "take a screen shot of the game (making the menu temporarily invisible) and save it to the files folder next to the game.";
-				saveLogOption.help = "save this game's log to the files folder next to the game.";
-			}
+			if(FileManager.toFolder){
+				screenshotOption.help = "take a screen shot of the game (making the menu temporarily invisible) and save it to " + FileManager.folderName + ".";
+				saveLogOption.help = "save this game's log to " + FileManager.folderName + ".";
+}
 			var screenshakeOption:MenuOption = new MenuOption("screenshake", onOffList);
 			wideViewOption = new MenuOption("wide view", onOffList);
 			wideViewOption.help = "show more of the level on wide screens. turn off for the original view.";
@@ -301,7 +301,7 @@
 			rngSeedOption = new MenuOption("rng seed", rngSeedList);
 			rngSeedOption.help = "copying and setting the magic number that generates all of a single play's content.";
 			copySeedOption = new MenuOption("copy rng seed");
-			copySeedOption.help = Game.standAlone ? "shows the rng seed, and saves it as text to the files folder next to the game." : "copies the rng seed to the system clipboard as text";
+			copySeedOption.help = Game.standAlone ? "shows the rng seed, and saves it as text to " + FileManager.folderName + "." : "copies the rng seed to the system clipboard as text";
 seedOption = new MenuOption("set rng seed", seedInputList);
 			seedOption.help = "set the current random seed value used to generate levels and content.\nenter no value for a random seed value.";
 			dogmaticOption = new MenuOption("dogmatic mode", onOffList);
@@ -1155,7 +1155,7 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 				Game.dialog = new Dialog(
 					"quit game",
 					"close the game?",
-					function():void{ fscommand("quit"); },
+					Game.quitProgram,
 					Dialog.emptyCallback
 				);
 			}
@@ -1229,11 +1229,11 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 			} catch(e:Error){}
 			if(Game.standAlone){
 				// there may be no clipboard to copy to - show the number and leave it in the files folder
-				if(FileManager.sendToLauncher) FileManager.save(seed, "rng-seed.txt");
+				if(FileManager.toFolder) FileManager.save(seed, "rng-seed.txt");
 				if(!Game.dialog){
 					Game.dialog = new Dialog(
 						"rng seed",
-						seed + (FileManager.sendToLauncher ? "\n\nsaved to the files folder" : ""),
+						seed + (FileManager.toFolder ? "\n\nsaved to " + (FileManager.air ? FileManager.folderName : "the files folder") : ""),
 						Dialog.emptyCallback
 					);
 				}

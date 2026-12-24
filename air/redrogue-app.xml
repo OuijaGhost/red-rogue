@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Describes Red Rogue to Adobe AIR, for the standalone desktop build (see build-air.sh).
+     The namespace is the oldest AIR version the app asks for. -->
+<application xmlns="http://ns.adobe.com/air/application/51.0">
+	<id>net.redrogue.RedRogue</id>
+	<filename>RedRogue</filename>
+	<name>Red Rogue</name>
+	<versionNumber>1.1.0</versionNumber>
+	<copyright>Aaron Steed, sound by Nathan Gallardo</copyright>
+	<architecture>64</architecture>
+	<initialWindow>
+		<content>game.swf</content>
+		<title>Red Rogue</title>
+		<systemChrome>standard</systemChrome>
+		<transparent>false</transparent>
+		<visible>true</visible>
+		<minimizable>true</minimizable>
+		<maximizable>true</maximizable>
+		<resizable>true</resizable>
+		<width>1280</width>
+		<height>720</height>
+		<minSize>320 240</minSize>
+		<renderMode>direct</renderMode>
+	</initialWindow>
+	<icon>
+		<image16x16>icons/icon16.png</image16x16>
+		<image32x32>icons/icon32.png</image32x32>
+		<image48x48>icons/icon48.png</image48x48>
+		<image128x128>icons/icon128.png</image128x128>
+	</icon>
+</application>

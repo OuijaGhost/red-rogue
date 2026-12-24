@@ -20,6 +20,9 @@ the sound and the rules of the game are the author's and are not changed.
 - **Button names.** With a controller the prompts and menus name buttons ("search (X)").
 - **No Flash leftovers.** The game starts without "click to play" and the player's
   right-click menu is gone.
+- **A standalone program.** `air/build-air.sh` packs the game with the Adobe AIR SDK into
+  a folder with its own `RedRogue.exe`: no Flash player, nothing to install. Controllers
+  reach the game directly there.
 - **Saves in one place**, whatever folder the game is run from.
 
 One input rule is different from the original: leaving a level used to need every key
@@ -36,6 +39,7 @@ You need the built game (`game.swf`, see Building) and the Ruffle desktop player
 | Steam Deck, Linux | Put `game.swf` and `ruffle` in `launch/`, close Steam, run `launch/install-steamdeck.sh`. It adds Red Rogue to Steam and keeps the shortcuts you already have. |
 | Linux without Steam | `launch/redrogue.sh` |
 | Windows | Put `game.swf` and `ruffle.exe` next to `launch/redrogue.cmd` and double-click it. |
+| Windows, standalone | Build it with `air/build-air.sh` (see Building) and run `RedRogue.exe`. It starts fullscreen; `RedRogue windowed` starts in a window. |
 | Browser | Serve `launch/web/index.html` with `game.swf` next to it. For a folder that needs no internet, run `launch/web/make-bundle.sh` with Ruffle's web-selfhosted zip, then `python serve.py` in the folder it makes. |
 
 The launchers start fullscreen. Set `REDROGUE_WINDOWED=1` to play in a window.
@@ -67,6 +71,10 @@ The launchers keep saves and settings in a `saves` folder next to the launcher
 `REDROGUE_SAVES` to keep it somewhere else. A save made before this folder existed is
 copied in the first time the launcher runs.
 
+The standalone program keeps its save where Adobe AIR puts it, on Windows
+`%APPDATA%\net.redrogue.RedRogue\Local Store\#SharedObjects\red_rogue.sol`. To carry a
+game over from a launcher, copy `red_rogue.sol` there.
+
 ## Screenshots and logs
 
 "Screenshot", "record gif animation", "save log" and the epitaph on the death menu write
@@ -74,6 +82,8 @@ into a `files` folder next to the launcher, with the date and time in the name. 
 window opens, so they work with a controller. On Windows the files appear when the game
 is closed. Set `REDROGUE_FILES` to use another folder. What Ruffle printed during the
 last run is in `redrogue.log`.
+
+The standalone program writes them straight to a `Red Rogue` folder in Documents.
 
 ## Building
 
@@ -85,6 +95,13 @@ You need Java, the [Apache Flex SDK](https://flex.apache.org) 4.16.1 and Adobe's
 FLEX_HOME=/path/to/flex ./build.sh            # writes bin/game.swf
 ```
 
+For the standalone program you also need the [AIR SDK](https://airsdk.wxlift.com). The
+free licence shows an AIR splash screen as the program starts.
+
+```sh
+AIR_HOME=/path/to/AIRSDK ./air/build-air.sh bin/game.swf out/RedRogue
+```
+
 Every push is built by GitHub Actions (`.github/workflows/build.yml`), which shows the
 exact downloads and steps.
 
@@ -92,7 +109,8 @@ exact downloads and steps.
 
 - The game's own controller menu needs a player that reports controllers to the game.
   Ruffle does not, so under Ruffle the launchers and the Steam layout do the mapping.
-- Standalone Windows and Android builds.
+  The standalone program does, but it has not been tried with a real controller yet.
+- An Android build.
 
 ## Licence
 
