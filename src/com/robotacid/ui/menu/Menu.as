@@ -83,6 +83,10 @@
 		public var nextMenuList:MenuList;
 		
 		public static var keyChanger:MenuList;
+		public static var padChanger:MenuList;
+		public var controllerOption:MenuOption;
+		public static var padDefaultsOption:MenuOption;
+		private var padListening:Boolean;
 		
 		// display area that the menu takes up
 		public var _width:Number;
@@ -370,7 +374,7 @@
 					
 					previousMenuList = currentMenuList;
 					currentMenuList = nextMenuList;
-					if(currentMenuList == keyChanger) keyLock = true;
+					if(currentMenuList == keyChanger || currentMenuList == padChanger) keyLock = true;
 					if(currentMenuList is MenuInputList) (currentMenuList as MenuInputList).begin();
 					update();
 					
@@ -389,7 +393,13 @@
 						while(branch.length > 1) stepLeft();
 						hideChangeSelection = false;
 					} else {
-						executeSelection();
+						if(currentMenuList.options[currentMenuList.selection] == padDefaultsOption){
+							Gamepad.setDefaults();
+							if(game.console) game.console.print("controller set to defaults");
+							update();
+						} else {
+							executeSelection();
+						}
 						
 						var selectionStep:int = currentMenuList.options[currentMenuList.selection].selectionStep;
 						if(selectionStep == MenuOption.TRUNK) setTrunk(branch[0]);
@@ -467,6 +477,8 @@
 			if(currentMenuList){
 				if(currentMenuList == keyChanger){
 					keyChanger.options[0].name = "press a key";
+				} else if(currentMenuList == padChanger){
+					padChanger.options[0].name = Gamepad.connected ? "press a button" : "no controller";
 				}
 				currentTextBox.setSize(LIST_WIDTH, LINE_SPACING * currentMenuList.options.length + TextBox.BORDER_ALLOWANCE);
 				currentTextBox.text = currentMenuList.optionsToString("\n", HotKeyMap.getOptionsHotKeyed(currentMenuList, hotKeyMaps));
@@ -493,6 +505,8 @@
 				} else {
 					if(nextMenuList == keyChanger){
 						keyChanger.options[0].name = Key.keyString(Key.custom[selection]);
+					} else if(nextMenuList == padChanger){
+						padChanger.options[0].name = Gamepad.describe(selection);
 					}
 					nextTextBox.setSize(LIST_WIDTH, LINE_SPACING * nextMenuList.options.length + TextBox.BORDER_ALLOWANCE);
 					nextTextBox.text = nextMenuList.optionsToString("\n", HotKeyMap.getOptionsHotKeyed(nextMenuList, hotKeyMaps));
@@ -727,6 +741,32 @@
 						game.console.print("that would potentially break the menu");
 					}
 				}
+			}
+			// if the padChanger is active, the next control pressed on a controller is bound to
+			// the selected action, in addition to whatever is bound to it already
+			if(parent && currentMenuList == padChanger){
+				if(!padListening){
+					padListening = true;
+					Gamepad.startCapture();
+				} else if(Gamepad.captured){
+					var padControl:String = Gamepad.captured;
+					var padAction:int = previousMenuList.selection;
+					var padPrevious:* = Gamepad.bindings[padControl];
+					// taking the last control away from a direction or the menu would lock
+					// a player with no keyboard out of the menu
+					if(padPrevious !== undefined && padPrevious != padAction && padPrevious < HOT_KEY_OFFSET && Gamepad.countBound(padPrevious) < 2){
+						if(game.console) game.console.print("that would leave no control for " + PAD_ACTION_NAMES[padPrevious]);
+					} else {
+						Gamepad.bind(padControl, padAction);
+					}
+					padListening = false;
+					Gamepad.stopCapture();
+					keyLock = true;
+					stepLeft();
+				}
+			} else if(padListening){
+				padListening = false;
+				Gamepad.stopCapture();
 			}
 			// track hot keys so they can instantly perform menu actions
 			// hot keys are accessible only when the keyLock is off or the menu is hidden
@@ -1044,6 +1084,40 @@
 			}
 			changeKeysOption = new MenuOption("change keys", changeKeysMenuList);
 			changeKeysOption.recordable = false;
+		}
+		
+		public static const PAD_ACTION_NAMES:Array = ["up", "down", "left", "right", "menu"];
+		
+		/* Inits a MenuOption that leads to a MenuList offering the ability to choose what the
+		 * buttons and sticks of a controller do.
+		 * 
+		 * The order of the list is the order of Key.custom, with "use defaults" after it */
+		public function initControllerMenuOption():void{
+			var padChangerOptions:Vector.<MenuOption> = new Vector.<MenuOption>();
+			padChangerOptions.push(new MenuOption("no controller"));
+			padChanger = new MenuList(padChangerOptions);
+			
+			var list:MenuList = new MenuList();
+			var option:MenuOption;
+			var i:int;
+			for(i = 0; i < PAD_ACTION_NAMES.length; i++){
+				option = new MenuOption(PAD_ACTION_NAMES[i], padChanger);
+				option.help = "press right, let go, then press the button or push the stick to use for this. it is added to what is used already. press left on the keyboard to cancel.";
+				list.options.push(option);
+			}
+			for(i = 0; i < Key.hotKeyTotal; i++){
+				option = new MenuOption("hot key " + (i + 1), padChanger);
+				option.help = "press right, let go, then press the button to use for this hot key. choose what a hot key does with \"set hot key\".";
+				list.options.push(option);
+			}
+			padDefaultsOption = new MenuOption("use defaults");
+			padDefaultsOption.help = "put every button and stick back to what it did to begin with.";
+			padDefaultsOption.recordable = false;
+			list.options.push(padDefaultsOption);
+			
+			controllerOption = new MenuOption("controller", list);
+			controllerOption.help = "choose what the buttons and sticks of a game controller do.";
+			controllerOption.recordable = false;
 		}
 		
 		/* Returns a MenuOption that leads to a MenuList offering the ability to create "hot keys"

@@ -257,6 +257,7 @@
 			initChangeKeysMenuOption();
 			changeKeysOption.help = "change the movement keys, menu key and hot keys"
 			initHotKeyMenuOption(trunk);
+			initControllerMenuOption();
 			hotKeyOption.help = "set up a key to perform a menu action. the hot key will work even if the menu is hidden, the hot key will also adapt to menu changes";
 			
 			instructionsOption = new MenuOption("instructions");
@@ -333,6 +334,7 @@
 			optionsList.options.push(consoleDirOption);
 			optionsList.options.push(changeKeysOption);
 			optionsList.options.push(hotKeyOption);
+			optionsList.options.push(controllerOption);
 			optionsList.options.push(rngSeedOption);
 			optionsList.options.push(screenshakeOption);
 			optionsList.options.push(dogmaticOption);

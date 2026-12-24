@@ -55,6 +55,7 @@ package com.robotacid.ui.menu {
 			// link direct to game menu objects - easier to keep consistent
 			optionsList.options.push(gameMenu.soundOption);
 			optionsList.options.push(gameMenu.fullScreenOption);
+			optionsList.options.push(gameMenu.controllerOption);
 			optionsList.options.push(gameMenu.rngSeedOption);
 			optionsList.options.push(gameMenu.resetOption);
 			

@@ -19,21 +19,28 @@ package com.robotacid.ui {
 	 * controllers, and a controller always follows the player's own key bindings.
 	 *
 	 * Control ids differ between platforms and between controller drivers, so the bindings are
-	 * a plain Object (control id -> custom key index) that is saved with the settings and can be
-	 * changed at run time with bind().
+	 * a plain Object (control -> custom key index) that is saved with the settings and can be
+	 * changed at run time with bind(). A control is a button id (eg: "BUTTON_4") or an axis id
+	 * followed by the direction it is pushed in (eg: "AXIS_1+").
+	 *
+	 * The menu changes bindings by calling startCapture(), waiting for captured to be set to the
+	 * next control the player presses, and then calling stopCapture().
 	 */
 	public class Gamepad {
 
 		public static var initialized:Boolean = false;
 
-		/* control id (eg: "BUTTON_4") -> index into Key.custom */
+		/* control (eg: "BUTTON_4", "AXIS_1+") -> index into Key.custom */
 		public static var bindings:Object;
 
-		/* ids of the axes that move the player: left stick and (where it is an axis) the d-pad */
-		public static var axisX:Array;
-		public static var axisY:Array;
-		/* true when pushing a vertical axis up gives a positive value */
-		public static var invertY:Boolean = false;
+		/* true whilst the next control pressed is being captured instead of sent to the game */
+		public static var capturing:Boolean = false;
+		/* the control that was captured, null until there is one */
+		public static var captured:String;
+		/* capturing begins once everything has been let go of */
+		private static var captureArmed:Boolean = false;
+		/* nothing is sent to the game until everything has been let go of */
+		private static var muted:Boolean = false;
 
 		/* true whilst any bound control is held - lets menus tell controller input from typing */
 		public static var anyDown:Boolean = false;
@@ -69,7 +76,17 @@ package com.robotacid.ui {
 			initialized = true;
 			stage = _stage;
 			setDefaults();
-			if(savedBindings) bindings = copy(savedBindings);
+			if(savedBindings){
+				// settings saved before axes could be rebound have no axes in them
+				var defaults:Object = bindings;
+				var hasAxis:Boolean = false;
+				var key:String;
+				bindings = copy(savedBindings);
+				for(key in bindings) if(key.indexOf("AXIS_") == 0) hasAxis = true;
+				if(!hasAxis){
+					for(key in defaults) if(key.indexOf("AXIS_") == 0) bindings[key] = defaults[key];
+				}
+			}
 
 			if(!GameInput.isSupported) return;
 
@@ -92,10 +109,9 @@ package com.robotacid.ui {
 			var platform:String = Capabilities.version.substr(0, 3);
 			if(platform == "AND"){
 				// Android reports its own key codes and motion axes
-				axisX = ["AXIS_0", "AXIS_15"];
-				axisY = ["AXIS_1", "AXIS_16"];
-				invertY = false;
 				bindings = {
+					"AXIS_0-":LEFT, "AXIS_0+":RIGHT, "AXIS_1-":UP, "AXIS_1+":DOWN,
+					"AXIS_15-":LEFT, "AXIS_15+":RIGHT, "AXIS_16-":UP, "AXIS_16+":DOWN,
 					BUTTON_19:UP, BUTTON_20:DOWN, BUTTON_21:LEFT, BUTTON_22:RIGHT,
 					BUTTON_96:MENU, BUTTON_108:MENU,
 					BUTTON_97:HOT_KEY, BUTTON_99:HOT_KEY + 1, BUTTON_100:HOT_KEY + 2,
@@ -104,10 +120,8 @@ package com.robotacid.ui {
 				};
 			} else {
 				// desktop: the XInput layout
-				axisX = ["AXIS_0"];
-				axisY = ["AXIS_1"];
-				invertY = true;
 				bindings = {
+					"AXIS_0-":LEFT, "AXIS_0+":RIGHT, "AXIS_1+":UP, "AXIS_1-":DOWN,
 					BUTTON_16:UP, BUTTON_17:DOWN, BUTTON_18:LEFT, BUTTON_19:RIGHT,
 					BUTTON_4:MENU, BUTTON_13:MENU,
 					BUTTON_5:HOT_KEY, BUTTON_6:HOT_KEY + 1, BUTTON_7:HOT_KEY + 2,
@@ -121,6 +135,51 @@ package com.robotacid.ui {
 		public static function bind(controlId:String, index:int):void{
 			if(index < 0) delete bindings[controlId];
 			else bindings[controlId] = index;
+		}
+
+		/* True when a controller is connected */
+		public static function get connected():Boolean{
+			return devices.length > 0;
+		}
+
+		/* The controls bound to a custom key index, in a short form for menus: "b4 a1+" */
+		public static function describe(index:int):String{
+			var names:Array = [];
+			for(var key:String in bindings){
+				if(bindings[key] == index) names.push(shortName(key));
+			}
+			if(names.length == 0) return "nothing";
+			names.sort();
+			return names.join(" ");
+		}
+
+		/* "BUTTON_4" -> "b4", "AXIS_1+" -> "a1+" */
+		public static function shortName(control:String):String{
+			if(control.indexOf("BUTTON_") == 0) return "b" + control.substr(7);
+			if(control.indexOf("AXIS_") == 0) return "a" + control.substr(5);
+			return control.toLowerCase();
+		}
+
+		/* How many controls are bound to a custom key index */
+		public static function countBound(index:int):int{
+			var n:int = 0;
+			for(var key:String in bindings) if(bindings[key] == index) n++;
+			return n;
+		}
+
+		/* Stops sending controls to the game and waits for the player to press one - it is
+		 * left in captured. Whatever is held when this is called has to be let go of first */
+		public static function startCapture():void{
+			capturing = true;
+			captureArmed = false;
+			captured = null;
+		}
+
+		/* Sends controls to the game again, once everything has been let go of */
+		public static function stopCapture():void{
+			capturing = false;
+			captured = null;
+			muted = true;
 		}
 
 		/* A copy of the bindings that is safe to store in the settings */
@@ -155,6 +214,7 @@ package com.robotacid.ui {
 			var want:Object = {};
 			var nowDown:Object = {};
 			var i:int, j:int, control:GameInputControl, id:String, value:Number, device:GameInputDevice;
+			var anyControl:Boolean = false, pressed:String = null;
 
 			for(i = devices.length - 1; i > -1; i--){
 				device = devices[i];
@@ -164,20 +224,20 @@ package com.robotacid.ui {
 						control = device.getControlAt(j);
 						id = control.id;
 						value = control.value;
-						if(axisX.indexOf(id) > -1){
-							if(value < -AXIS_THRESHOLD) want[LEFT] = true;
-							else if(value > AXIS_THRESHOLD) want[RIGHT] = true;
-						} else if(axisY.indexOf(id) > -1){
-							if(invertY) value = -value;
-							if(value < -AXIS_THRESHOLD) want[UP] = true;
-							else if(value > AXIS_THRESHOLD) want[DOWN] = true;
-						} else if(bindings[id] !== undefined || id.indexOf("BUTTON_") == 0){
-							if(value > BUTTON_THRESHOLD){
-								nowDown[id] = true;
-								if(!controlsDown[id]) lastControlId = id;
-								if(bindings[id] !== undefined) want[bindings[id]] = true;
-							}
+						if(id.indexOf("AXIS_") == 0){
+							if(value < -AXIS_THRESHOLD) id += "-";
+							else if(value > AXIS_THRESHOLD) id += "+";
+							else continue;
+						} else if(!(value > BUTTON_THRESHOLD)){
+							continue;
 						}
+						anyControl = true;
+						nowDown[id] = true;
+						if(!controlsDown[id]){
+							lastControlId = id;
+							if(!pressed) pressed = id;
+						}
+						if(bindings[id] !== undefined) want[bindings[id]] = true;
 					}
 				} catch(error:Error){
 					// the controller went away mid-read
@@ -185,6 +245,15 @@ package com.robotacid.ui {
 				}
 			}
 			controlsDown = nowDown;
+
+			if(capturing){
+				if(!anyControl) captureArmed = true;
+				else if(captureArmed && !captured && pressed) captured = pressed;
+				want = {};
+			} else if(muted){
+				if(anyControl) want = {};
+				else muted = false;
+			}
 
 			// translate into key events
 			var index:String, any:Boolean = false;
@@ -214,6 +283,7 @@ package com.robotacid.ui {
 			held = {};
 			controlsDown = {};
 			anyDown = false;
+			muted = false;
 		}
 
 	}
