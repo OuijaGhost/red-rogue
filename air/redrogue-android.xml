@@ -13,7 +13,9 @@
 		<fullScreen>true</fullScreen>
 		<aspectRatio>landscape</aspectRatio>
 		<autoOrients>true</autoOrients>
-		<renderMode>direct</renderMode>
+		<!-- gpu: the phone's graphics chip enlarges the picture. With "direct" it is enlarged in software
+		     on every frame, which kept about three processor cores busy on a Pixel 7 -->
+		<renderMode>gpu</renderMode>
 	</initialWindow>
 	<icon>
 		<image36x36>icons/icon36.png</image36x36>
