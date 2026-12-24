@@ -99,9 +99,15 @@
 		public static var touch:Boolean = false;
 		// how much larger the on-screen buttons are drawn there, to be easy to hit with a finger
 		public static const TOUCH_BUTTON_SCALE:int = 2;
+		// a touch screen held upright: the picture sits at the top and the on-screen buttons move out of
+		// it into a row underneath, leaving the rest of the screen free for swipes
+		public static var portrait:Boolean = false;
+		// the height of that row of buttons, in pixels of the game
+		public static const PAD_HEIGHT:Number = 80;
+		public var touchPad:Sprite;
 		/* The room the on-screen menu button takes at the top right, which the menu's help text leaves clear */
 		public static function get buttonSpace():Number{
-			return MOBILE ? 32 * (touch ? TOUCH_BUTTON_SCALE : 1) : 0;
+			return (MOBILE && !portrait) ? 32 * (touch ? TOUCH_BUTTON_SCALE : 1) : 0;
 		}
 		
 		public static var game:Game;
@@ -521,8 +527,8 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 		 * The layers the level is drawn to are MAX_WIDTH wide from the start and only shown through
 		 * a WIDTH wide window, so nothing the level's objects hold on to has to be replaced. What is
 		 * left is to move or re-make the things laid out from the edges or the middle of the view */
-		public function resizeView(n:Number):void{
-			if((MOBILE && !touch) || n == WIDTH) return;
+		public function resizeView(n:Number, force:Boolean = false):void{
+			if((MOBILE && !touch) || (n == WIDTH && !force)) return;
 			WIDTH = n;
 			scrollRect = new Rectangle(0, 0, WIDTH, HEIGHT);
 			var mid:Function = function(d:DisplayObject):void{
@@ -540,12 +546,6 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 				if(console) console.fitView();
 				if(enemyHealthBar) enemyHealthBar.x = WIDTH - 32;
 				if(fpsText) fpsText.x = WIDTH - (fpsText.width + 2);
-				// the touch buttons down the right hand side
-				if(menuButton){
-					menuButton.x = WIDTH - menuButton.width;
-					if(disarmButton) disarmButton.x = menuButton.x;
-					if(searchButton) searchButton.x = menuButton.x;
-				}
 				if(gameMenu) gameMenu.setWidth(WIDTH);
 				if(deathMenu) deathMenu.setWidth(WIDTH);
 				if(playerConsumedMenu) playerConsumedMenu.setWidth(WIDTH);
@@ -584,15 +584,63 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 		 * the window and centers it, leaving black bars where the shapes differ */
 		public function fitStage(e:Event = null):void{
 			if((MOBILE && !touch) || !stage) return;
-			resizeView(UserData.settings.wideView ? widthFor(stage) : MIN_WIDTH);
-var s:Number = Math.min(stage.stageWidth / WIDTH, stage.stageHeight / HEIGHT);
+			// held upright, a touch screen gets the original 320 wide view with the buttons underneath
+			var tall:Boolean = touch && stage.stageHeight > stage.stageWidth;
+			var turned:Boolean = tall != portrait;
+			portrait = tall;
+			resizeView((!portrait && UserData.settings.wideView) ? widthFor(stage) : MIN_WIDTH, turned);
+			var full:Number = HEIGHT + (portrait ? PAD_HEIGHT : 0);
+			var s:Number = Math.min(stage.stageWidth / WIDTH, stage.stageHeight / full);
 			if(!(s > 0)) s = 2;
 			// whole number scales keep every pixel the same size
 			if(UserData.settings.wholeScale && s >= 1) s = Math.floor(s);
 			scaleX = scaleY = s;
 			x = Math.round((stage.stageWidth - WIDTH * s) * 0.5);
-			y = Math.round((stage.stageHeight - HEIGHT * s) * 0.5);
+			// upright the picture goes near the top, clear of a camera hole, and thumbs get the space below
+			y = Math.round((stage.stageHeight - full * s) * (portrait ? 0.12 : 0.5));
+			layoutButtons();
 			applySmoothing();
+		}
+		
+		/* Puts the on-screen buttons where they belong: down the right hand side of the picture, with the
+		 * shoot button on the left - or, on a touch screen held upright, in a row underneath the picture */
+		public function layoutButtons():void{
+			if(!menuButton || !missileButton || !searchButton || !disarmButton) return;
+			try{
+				var j:int, b:MovieClip, list:Array;
+				var w:int = menuButton.width;
+				var h:int = menuButton.height;
+				if(portrait && parent){
+					if(!touchPad) touchPad = new Sprite();
+					if(touchPad.parent != parent) parent.addChild(touchPad);
+					touchPad.scaleX = touchPad.scaleY = scaleX;
+					touchPad.x = x;
+					touchPad.y = y + HEIGHT * scaleY;
+					list = [missileButton, disarmButton, searchButton, menuButton];
+					var gap:Number = (WIDTH - list.length * w) / (list.length + 1);
+					for(j = 0; j < list.length; j++){
+						b = list[j];
+						if(b.parent != touchPad) touchPad.addChild(b);
+						b.x = Math.round(gap + j * (w + gap));
+						b.y = Math.round((PAD_HEIGHT - h) * 0.5);
+					}
+				} else {
+					list = [menuButton, disarmButton, searchButton];
+					var at:int = (menuCarousel && menuCarousel.parent == this) ? getChildIndex(menuCarousel) + 1 : numChildren;
+					for(j = 0; j < list.length; j++){
+						b = list[j];
+						if(b.parent != this) addChildAt(b, at);
+						b.x = WIDTH - w;
+						b.y = j * (5 + h);
+					}
+					if(missileButton.parent != this) addChildAt(missileButton, at);
+					missileButton.x = 4;
+					missileButton.y = CONSOLE_Y - (h + 24);
+					if(touchPad && touchPad.parent) touchPad.parent.removeChild(touchPad);
+				}
+			} catch(e:Error){
+				trace("layout buttons: " + e);
+			}
 		}
 		
 		/* The "smooth scaling" option: softens the picture where it is stretched to fit the screen.
@@ -762,18 +810,10 @@ var s:Number = Math.min(stage.stageWidth / WIDTH, stage.stageHeight / HEIGHT);
 				if(touch){
 					for(j = 0; j < buttons.length; j++) buttons[j].scaleX = buttons[j].scaleY = TOUCH_BUTTON_SCALE;
 				}
-				var w:int = menuButton.width;
-				var h:int = menuButton.height;
-				for (j = 0; j < buttons.length; j++) {
-					var b:MovieClip = buttons[j];
-					b.x = WIDTH - w;
-					b.y = j * (5 + h);
-				}
 				if(!(state == GAME || state == MENU)){
 					disarmButton.visible = searchButton.visible = false;
 				}
-				missileButton.x = 4;
-				missileButton.y = CONSOLE_Y - (h + 24);
+				layoutButtons();
 				CanvasCamera.INTERFACE_BORDER_SIDES = 16;
 				transition.buttons = buttons;
 				// ========================================== DEBUG

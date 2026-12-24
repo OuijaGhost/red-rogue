@@ -61,6 +61,10 @@ mobile version: swipe and hold to move and to work the menus, with buttons on sc
 the menu, disarm, search and shoot. Add `?touch=1` or `?touch=0` to the page's address to
 choose.
 
+A phone can be held either way, and turned while playing. Held upright, the picture sits
+at the top of the screen at the original 320 pixel width, the buttons move into a row
+under it, and the rest of the screen is free for swipes.
+
 Walk into monsters to attack. Press up to collect and read, down to leave a level.
 In menus, right chooses and left goes back. Keys can be changed in the game's options.
 

@@ -11,7 +11,7 @@
 		<content>game.swf</content>
 		<visible>true</visible>
 		<fullScreen>true</fullScreen>
-		<aspectRatio>landscape</aspectRatio>
+		<aspectRatio>any</aspectRatio>
 		<autoOrients>true</autoOrients>
 		<!-- gpu: the phone's graphics chip enlarges the picture. With "direct" it is enlarged in software
 		     on every frame, which kept about three processor cores busy on a Pixel 7 -->
