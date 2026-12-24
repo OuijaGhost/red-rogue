@@ -113,6 +113,7 @@
 		public var fullScreenOption:MenuOption;
 		public var wideViewOption:MenuOption;
 		public var wholeScaleOption:MenuOption;
+		public var smoothScaleOption:MenuOption;
 		public var menuMoveOption:MenuOption;
 		public var rngSeedOption:MenuOption;
 		
@@ -285,6 +286,8 @@
 			wideViewOption = new MenuOption("wide view", onOffList);
 			wideViewOption.help = "show more of the level on wide screens. turn off for the original view. takes effect when the game is next started.";
 			wholeScaleOption = new MenuOption("sharp pixels", onOffList);
+			smoothScaleOption = new MenuOption("smooth scaling", onOffList);
+			smoothScaleOption.help = "soften the picture where it is stretched to fit the screen. turns off sharp pixels.";
 			wholeScaleOption.help = "scale the game by whole numbers only. every pixel is the same size, but the game may not fill the screen.";
 			rngSeedOption = new MenuOption("rng seed", rngSeedList);
 			rngSeedOption.help = "copying and setting the magic number that generates all of a single play's content.";
@@ -333,6 +336,7 @@
 			optionsList.options.push(fullScreenOption);
 			optionsList.options.push(wideViewOption);
 			optionsList.options.push(wholeScaleOption);
+			optionsList.options.push(smoothScaleOption);
 			optionsList.options.push(saveSettingsOption);
 			optionsList.options.push(soundOption);
 			optionsList.options.push(screenshotOption);
@@ -540,6 +544,10 @@
 				
 			} else if(option == wideViewOption){
 				onOffOption.state = UserData.settings.wideView ? 0 : 1;
+				renderMenu();
+				
+			} else if(option == smoothScaleOption){
+				onOffOption.state = UserData.settings.smoothScale ? 0 : 1;
 				renderMenu();
 				
 			} else if(option == wholeScaleOption){
@@ -790,6 +798,13 @@
 					
 				} else if(previousMenuList.options[previousMenuList.selection] == wholeScaleOption){
 					UserData.settings.wholeScale = onOffOption.state != 0;
+					if(UserData.settings.wholeScale) UserData.settings.smoothScale = false;
+					UserData.push(true);
+					game.fitStage();
+					
+				} else if(previousMenuList.options[previousMenuList.selection] == smoothScaleOption){
+					UserData.settings.smoothScale = onOffOption.state != 0;
+					if(UserData.settings.smoothScale) UserData.settings.wholeScale = false;
 					UserData.push(true);
 					game.fitStage();
 					

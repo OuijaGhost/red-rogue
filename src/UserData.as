@@ -243,6 +243,7 @@ package {
 				screenshakeOff:false,
 				wideView:true,
 				wholeScale:false,
+				smoothScale:false,
 				autoSortInventory:true,
 				menuMoveSpeed:4,
 				consoleScrollDir: -1,

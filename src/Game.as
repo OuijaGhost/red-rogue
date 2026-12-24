@@ -45,6 +45,8 @@
 	import com.robotacid.util.Rng;
 	import flash.display.Bitmap;
 	import flash.display.BitmapData;
+	import flash.display.DisplayObject;
+	import flash.display.DisplayObjectContainer;
 	import flash.display.Graphics;
 	import flash.display.MovieClip;
 	import flash.display.Shape;
@@ -174,6 +176,7 @@
 		// testing: with -Pdebug=1 -Ptour=N the game walks itself down N levels, a few seconds in each
 		public static var tourLevels:int = 0;
 		private var tourCount:int = 0;
+		private var smoothCount:int = 0;
 		public static const TOUR_DELAY:int = 150;
 		public var portalHash:Object;
 		public var dogmaticMode:Boolean;
@@ -388,9 +391,11 @@
 			} else {
 				scrollRect = new Rectangle(0, 0, WIDTH, HEIGHT);
 				stage.addEventListener(Event.RESIZE, fitStage);
+				addEventListener(Event.ADDED, smoothAdded);
 				fitStage();
 			}
 			stage.quality = StageQuality.LOW;
+			applySmoothing();
 			// no player menu on right click (play, rewind, quality...) - what the game offers is in its own options
 			hidePlayerMenu(stage);
 			
@@ -436,6 +441,33 @@
 			scaleX = scaleY = s;
 			x = Math.round((stage.stageWidth - WIDTH * s) * 0.5);
 			y = Math.round((stage.stageHeight - HEIGHT * s) * 0.5);
+			applySmoothing();
+		}
+		
+		/* The "smooth scaling" option: softens the picture where it is stretched to fit the screen.
+		 * Bitmaps are only smoothed above low quality, and each one has to be asked */
+		public function applySmoothing():void{
+			if(MOBILE || !stage) return;
+			var smooth:Boolean = Boolean(UserData.settings.smoothScale);
+			stage.quality = smooth ? StageQuality.MEDIUM : StageQuality.LOW;
+			smoothTree(this, smooth);
+		}
+		
+		private static function smoothTree(d:DisplayObject, smooth:Boolean):void{
+			if(d is Bitmap){
+				// the light map is one pixel per tile, drawn large - smoothing it would turn the game's
+				// blocky lighting into a soft gradient, so it keeps its hard edges
+				var want:Boolean = smooth && !(renderer && d == renderer.lightBitmap);
+				if((d as Bitmap).smoothing != want) (d as Bitmap).smoothing = want;
+			} else if(d is DisplayObjectContainer){
+				var c:DisplayObjectContainer = d as DisplayObjectContainer;
+				for(var i:int = c.numChildren - 1; i > -1; i--) smoothTree(c.getChildAt(i), smooth);
+			}
+		}
+		
+		/* Menus, text and effects are made as the game runs - smooth each as it is added */
+		private function smoothAdded(e:Event):void{
+			if(UserData.settings.smoothScale) smoothTree(e.target as DisplayObject, true);
 		}
 		
 		/* The initialisation is quite long, so I'm breaking it up with some comment lines */
@@ -1091,6 +1123,9 @@
 		private function main(e:Event):void {
 			
 			if(fpsText && fpsText.visible) fpsText.text = "fps:" + FPS.value;
+			
+			// a bitmap forgets its smoothing when it is given a new image, so go over them now and then
+			if(UserData.settings.smoothScale && (++smoothCount & 31) == 0) smoothTree(this, true);
 			
 			if(tourLevels > 0 && state == GAME && !transition.active && player && player.active){
 				if(++tourCount >= TOUR_DELAY){

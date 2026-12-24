@@ -12,7 +12,8 @@ the sound and the rules of the game are the author's and are not changed.
 
 - **Builds from the command line** with Apache Flex (`build.sh`). FlashDevelop is not needed.
 - **Wide screens.** On 16:10 and 16:9 the game shows more of the level instead of black
-  bars. "Wide view" in the options turns this off; "sharp pixels" scales by whole numbers.
+  bars. "Wide view" in the options turns this off; "sharp pixels" scales by whole numbers
+  and "smooth scaling" softens the stretched picture.
 - **Controllers.** Launchers map a controller's d-pad and buttons to the game's keys, and
   a Steam Deck layout adds the sticks, back buttons and a mouse pad.
 - **Button names.** With a controller the prompts and menus name buttons ("search (X)").

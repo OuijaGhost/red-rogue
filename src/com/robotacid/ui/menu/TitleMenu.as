@@ -57,6 +57,7 @@ package com.robotacid.ui.menu {
 			optionsList.options.push(gameMenu.fullScreenOption);
 			optionsList.options.push(gameMenu.wideViewOption);
 			optionsList.options.push(gameMenu.wholeScaleOption);
+			optionsList.options.push(gameMenu.smoothScaleOption);
 			optionsList.options.push(gameMenu.controllerOption);
 			optionsList.options.push(gameMenu.rngSeedOption);
 			optionsList.options.push(gameMenu.resetOption);
@@ -94,6 +95,10 @@ package com.robotacid.ui.menu {
 				
 			} else if(option == gameMenu.wideViewOption){
 				gameMenu.onOffOption.state = UserData.settings.wideView ? 0 : 1;
+				renderMenu();
+				
+			} else if(option == gameMenu.smoothScaleOption){
+				gameMenu.onOffOption.state = UserData.settings.smoothScale ? 0 : 1;
 				renderMenu();
 				
 			} else if(option == gameMenu.wholeScaleOption){
@@ -151,6 +156,13 @@ package com.robotacid.ui.menu {
 					
 				} else if(previousMenuList.options[previousMenuList.selection] == gameMenu.wholeScaleOption){
 					UserData.settings.wholeScale = gameMenu.onOffOption.state != 0;
+					if(UserData.settings.wholeScale) UserData.settings.smoothScale = false;
+					UserData.push(true);
+					game.fitStage();
+					
+				} else if(previousMenuList.options[previousMenuList.selection] == gameMenu.smoothScaleOption){
+					UserData.settings.smoothScale = gameMenu.onOffOption.state != 0;
+					if(UserData.settings.smoothScale) UserData.settings.wholeScale = false;
 					UserData.push(true);
 					game.fitStage();
 					
