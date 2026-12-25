@@ -87,6 +87,7 @@
 		public var creditsOption:MenuOption
 		public var steedOption:MenuOption;
 		public var nateOption:MenuOption;
+		public var forkOption:MenuOption;
 		public var redRogueOption:MenuOption;
 		public var copySeedOption:MenuOption;
 		public var addDebugMenuOption:MenuOption;
@@ -256,6 +257,9 @@
 			steedOption.help = "opens a window to aaron steed's site - robotacid.com";
 			nateOption = new MenuOption("nathan gallardo - sound/music");
 			nateOption.help = "opens a window to nathan gallardo's site (where this game's OST is available)";
+			// the fork: its maintainer is credited so that problems with it go there, not to the authors
+			forkOption = new MenuOption("ouijaghost - this fork");
+			forkOption.help = "opens a window to the fork that added controller, wide screen, steam deck and phone support. report its problems there, not to the authors.";
 			redRogueOption = new MenuOption("red rogue website");
 			redRogueOption.help = "opens a window to redrogue.net, where the game can be downloaded.";
 			
@@ -400,6 +404,7 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 			
 			creditsList.options.push(steedOption);
 			creditsList.options.push(nateOption);
+			creditsList.options.push(forkOption);
 			creditsList.options.push(redRogueOption);
 			
 			onOffList.options.push(onOffOption);
@@ -1076,6 +1081,10 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 				
 			} else if(option == nateOption){
 				url = "https://www.nategallardo.co";
+				openURL();
+				
+			} else if(option == forkOption){
+				url = "https://github.com/OuijaGhost/red-rogue";
 				openURL();
 				
 			} else if(option == redRogueOption){

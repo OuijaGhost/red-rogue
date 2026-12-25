@@ -133,7 +133,25 @@ exact downloads and steps.
   Sound, rotation and long sessions have not been checked there.
 - An iPhone app. The AIR SDK can make one, but only on a Mac with an Apple developer account.
 
+## Credits
+
+- **Aaron Steed** ([robotacid.com](http://robotacid.com)): code, art and design of Red Rogue.
+- **Nathan Gallardo** ([nategallardo.co](https://www.nategallardo.co)): sound and music.
+- **OuijaGhost** ([this fork](https://github.com/OuijaGhost/red-rogue)): the changes listed
+  under "What the fork adds". They were written with an AI coding assistant (Claude) and
+  tested on the maintainer's own devices.
+
+If something in this fork is broken, report it
+[here](https://github.com/OuijaGhost/red-rogue/issues), not to the game's authors. The
+original repository is kept as it was and takes no changes from this fork.
+
+The same three names are in the game, under "credits" in the menu.
+
 ## Licence
 
 The code is GPL-3.0, see [licence.txt](licence.txt). The art and sound carry no separate
-licence; they belong to their authors, so please ask before sharing builds that include them.
+licence and belong to their authors. Aaron Steed has
+[allowed](https://github.com/st33d/red-rogue/issues/15) forks to be shared, with the art
+and music, on these terms: every author is credited, the fork's maintainer included; the
+art and music go out together with the game or its repository, not on their own; and it
+is free.
