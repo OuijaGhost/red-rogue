@@ -30,8 +30,8 @@ package com.robotacid.ui.menu {
 			disabled = false;
 		}
 		
-		/* We generate a HotKeyMap as an instruction for the Menu to execute. Steps made from XML are followed
-		 * by their selection index, so 3 must be the place of missileOption in GameMenu.actionsList */
+		/* We generate a HotKeyMap as an instruction for the Menu to execute. Steps made from XML are found
+		 * by name, so this must match missileOption in GameMenu */
 		public function initHotKey(menu:Menu):void{
 			hotKeyMap = new HotKeyMap(0, menu);
 			hotKeyMap.init(<hotKey><branch selection="0" name="actions" context="null"/><branch selection="3" name="shoot" context="missile"/></hotKey>);

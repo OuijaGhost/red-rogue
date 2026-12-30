@@ -817,9 +817,19 @@
 				} else {
 					inputKeyPressed = false;
 				}
-				// directions are letters here and must not move the menu
+				// left is the way out without a keyboard: a swipe, a controller, or a key that is not an answer
+				var leave:Boolean = false;
+				if(parent && !inputList.done){
+					if(game.mousePressed) leave = game.getMouseSwipe() == LEFT;
+					else if(Key.isDown(Keyboard.LEFT) || Key.customDown(Game.LEFT_KEY)){
+						leave = Gamepad.anyDown || !inputList.accepts(Key.keyString(Key.keyLog[Key.KEY_LOG_LENGTH - 1]));
+					}
+				}
+				// directions are letters here and must not move the menu. After leaving, this makes the menu wait
+				// for the control to be let go of
 				keyLock = true;
-				if(inputList.done) stepLeft();
+				if(leave) inputList.cancel();
+				if(inputList.done || leave) stepLeft();
 			}
 			// if the keyChanger is active, listen for keys to change the current key set
 			if(!keyLock && currentMenuList == keyChanger){

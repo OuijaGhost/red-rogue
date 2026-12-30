@@ -30,6 +30,8 @@
 		public var selectionBranch:Vector.<int>;
 		public var optionBranch:Vector.<MenuOption>;
 		
+		private var standIns:Vector.<Boolean>; // steps loaded from XML whose real option is yet to be found
+		
 		public var length:int; // steps in the path. pop() takes it to -1 when the recording is backed out of
 		
 		public function HotKeyMap(key:int, menu:Menu) {
@@ -46,6 +48,7 @@
 		public function init(xml:XML = null):void{
 			selectionBranch = new Vector.<int>();
 			optionBranch = new Vector.<MenuOption>();
+			standIns = new Vector.<Boolean>();
 			length = 0;
 			if(xml){
 				for each(var branch:XML in xml.branch){
@@ -55,6 +58,7 @@
 					// right option and execute
 					optionBranch.push(new MenuOption(branch.@name));
 					optionBranch[optionBranch.length - 1].context = branch.@context;
+					standIns.push(true);
 					length++;
 				}
 			}
@@ -65,6 +69,7 @@
 		public function push(option:MenuOption, selection:int):void{
 			optionBranch.push(option);
 			selectionBranch.push(selection);
+			standIns.push(false);
 			length++;
 		}
 		
@@ -73,6 +78,7 @@
 			while(steps--){
 				optionBranch.pop();
 				selectionBranch.pop();
+				standIns.pop();
 				if(--length <= 0) break;
 			}
 		}
@@ -81,24 +87,33 @@
 		 * changeSelection() is called at each step and prepares the options, and the menu may be hidden.
 		 *
 		 * A step is corrected when its option has moved (found by identity) or is inactive (found by name,
-		 * then by context). A step loaded from XML holds a stand-in option made by init(), which is never in
-		 * the list and is always active, so it is followed by its index alone until it has been
-		 * recorded again.
+		 * then by context). A step loaded from XML holds a stand-in option made by init(). The first time
+		 * through it is swapped for the real one, found by name and then by context, wherever that is in the list
+		 * now. If there is none the hot key does nothing, instead of whatever has taken that place in the list.
 		 *
-		 * A blocked stepRight() does not stop the loop, the next step is then tried in the same list */
+		 * A blocked step ends the walk */
 		public function execute():void{
 			// first we need to walk back up the menu to the trunk before we can set off
 			// down the hot key route
 			//trace("hot keyed");
 			while(menu.branch.length > 1) menu.stepLeft();
 			
-			var j:int;
+			var j:int, depth:int;
 			
 			for(var i:int = 0; i < length; i++){
 				
 				// now here of course is where we verify our course of action
 				// we know where we want to go, but are we headed down the right path?
 				// if not then this map will modify itself first to match name and then to match context
+				
+				// a stand-in from a saved hot key - swap it for the real option
+				if(standIns[i]){
+					j = findOption(menu.currentMenuList, optionBranch[i], selectionBranch[i]);
+					if(j == -1) return;
+					optionBranch[i] = menu.currentMenuList.options[j];
+					selectionBranch[i] = j;
+					standIns[i] = false;
+				}
 				
 				// option index correction
 				if(
@@ -153,8 +168,32 @@
 				}
 				
 				menu.select(selectionBranch[i]);
+				depth = menu.branch.length;
 				menu.stepRight();
+				// the way is barred (a locked list, say): the steps after this one are for a list we are not in
+				if(i < length - 1 && menu.branch.length == depth) return;
 			}
+		}
+		
+		/* The index in a list of the option that a stand-in was saved from, or -1. "index" is where it used to
+		 * be, that one is preferred when there are several to choose from */
+		private static function findOption(list:MenuList, standIn:MenuOption, index:int):int{
+			var i:int, n:int = list.options.length;
+			if(index < n && isNamed(list.options[index], standIn.name)) return index;
+			for(i = 0; i < n; i++) if(isNamed(list.options[i], standIn.name)) return i;
+			// a null context is saved as the text "null"
+			if(standIn.context && standIn.context != "null"){
+				if(index < n && list.options[index].context == standIn.context) return index;
+				for(i = 0; i < n; i++) if(list.options[i].context == standIn.context) return i;
+			}
+			return -1;
+		}
+		
+		/* Does the option go by this name? A toggle does by any of its names, a stack whatever its total is */
+		private static function isNamed(option:MenuOption, name:String):Boolean{
+			if(option is ToggleMenuOption) return (option as ToggleMenuOption).names.indexOf(name) > -1;
+			if(option is MenuOptionStack) return (option as MenuOptionStack).singleName == name.replace(/^\d+ x /, "");
+			return option.name == name;
 		}
 		
 		/* For saving with the settings. Toggles are saved under the name of their first state. A null context

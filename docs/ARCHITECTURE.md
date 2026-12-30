@@ -92,8 +92,8 @@ may only contain plain values and XML.
   `InventoryMenuList.loadFromObject()`.
 - The numbers for names (`Item.DAGGER`, `Character.ORC`) are positions in the JSON lists **and** are written
   in saves. Add new ones at the end, never renumber.
-- Hot keys are saved as positions in the menu. Inserting an option in the middle of a list moves the ones
-  after it and can break saved hot keys; add options at the end where you can.
+- Hot keys are saved as the names of the options on the way. Renaming an option breaks hot keys saved for it;
+  moving one does not.
 
 ## Coordinates
 
@@ -115,7 +115,8 @@ Ghosts and wall walkers use `FilterCollider`. Check that `collider.world` is set
 Nothing may assume it runs in one particular player.
 
 - AIR classes are looked up by name (`getDefinitionByName`), because the same file runs where they do not exist.
-- `trace()` calls are stripped from builds, so an error only reported with `trace` is silent.
+- `trace()` calls are stripped from builds, so an error only reported with `trace` is silent. Use
+  `Game.reportError()`.
 - Under Ruffle, files leave the game as `REDROGUE-FILE <name> <base64>` lines that the launchers write to disk.
   `FileManager.as`, `launch/redrogue.sh` and `launch/redrogue.cmd` must agree on that.
 - Under Ruffle controller buttons arrive as keys, mapped by the launcher or by Steam. Under AIR `Gamepad.as`

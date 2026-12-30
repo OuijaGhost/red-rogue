@@ -61,14 +61,14 @@ package com.robotacid.ui.menu
 		}
 		
 		
-		/* We generate a HotKeyMap as an instruction for the Menu to execute. Steps made from XML are followed
-		 * by their selection index, so these must match the order of GameMenu.actionsList */
+		/* We generate a HotKeyMap as an instruction for the Menu to execute. Steps made from XML are found
+		 * by name, so these must match the options in GameMenu.actionsList */
 		public function initHotKey(menu:Menu):void{
 			hotKeyMap = new HotKeyMap(0, menu);
 			if(id == SEARCH){
 				hotKeyMap.init(<hotKey><branch selection="0" name="actions" context="null"/><branch selection="0" name="search"/></hotKey>);
 			} else if(id == DISARM){
-				hotKeyMap.init(<hotKey><branch selection="0" name="actions" context="null"/><branch selection="2" name="disarm"/></hotKey>);
+				hotKeyMap.init(<hotKey><branch selection="0" name="actions" context="null"/><branch selection="2" name="disarm trap"/></hotKey>);
 			}
 			
 		}

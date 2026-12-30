@@ -4,7 +4,8 @@ package com.robotacid.ui.menu {
 	 *
 	 * This is a MenuList with one option, whose name shows what has been typed. Menu calls begin() when
 	 * the list is stepped into, passes key presses on from main(), and steps back when done is set.
-	 * Entry only ends at Enter or the character limit, directions are not read in the meantime.
+	 * Entry ends at Enter or the character limit. Left goes back without changing anything, for players with
+	 * no keyboard, unless that key is one of the characters being asked for.
 	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
@@ -19,10 +20,12 @@ package com.robotacid.ui.menu {
 		public var input:String;
 		public var done:Boolean;
 		
+		private var restingName:String; // the option's name when nothing is being typed
 		private var firstInput:Boolean; // not used
 		
 		public function MenuInputList(name:String, charsAllowed:RegExp, charLimit:int, inputCallback:Function, newLineFinish:Boolean = true) {
 			option = new MenuOption(name);
+			restingName = name;
 			super(Vector.<MenuOption>([option]));
 			this.charsAllowed = charsAllowed;
 			this.charLimit = charLimit;
@@ -43,7 +46,7 @@ package com.robotacid.ui.menu {
 		
 		/* Adds an allowed character, others are ignored. Finishes by itself at charLimit */
 		public function addChar(char:String):void{
-			if(char.search(charsAllowed) > -1){
+			if(accepts(char)){
 				input += char;
 				option.name = input;
 				if(input.length >= charLimit){
@@ -63,7 +66,19 @@ package com.robotacid.ui.menu {
 		/* Hands over the input, which may be empty. The callback is expected to set option.name */
 		public function finish():void{
 			inputCallback(this);
+			restingName = option.name;
 			done = true;
+		}
+		
+		/* Leaves without handing anything over */
+		public function cancel():void{
+			input = "";
+			option.name = restingName;
+		}
+		
+		/* Is this one of the characters being asked for? */
+		public function accepts(char:String):Boolean{
+			return char.search(charsAllowed) > -1;
 		}
 		
 	}

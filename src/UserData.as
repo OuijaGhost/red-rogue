@@ -249,7 +249,8 @@ package {
 			gameState.player.health = game.player.health;
 			gameState.player.xp = game.player.xp;
 			gameState.player.keyItem = game.player.keyItem;
-			if(gameState.minion){
+			// gameState.minion can outlast the minion, whose soul may have been consumed in an earlier game
+			if(gameState.minion && game.minion){
 				gameState.minion.xml = game.minion.toXML();
 				gameState.minion.health = game.minion.health;
 			}
@@ -303,7 +304,7 @@ package {
 					</hotKey>,
 					<hotKey>
 					  <branch selection="3" name="options" context="null"/>
-					  <branch selection="13" name="multiplayer" context="null"/>
+					  <branch selection="18" name="multiplayer" context="null"/>
 					  <branch selection="1" name="minion shoot" context="minion missile"/>
 					</hotKey>
 				],

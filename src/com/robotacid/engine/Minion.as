@@ -199,7 +199,7 @@
 				game.gameMenu.summonOption.active = false;
 				game.gameMenu.update();
 				minimapFX.active = false;
-				var mapNameStr:String = Map.getName(game.map.type, game.map.level);
+				var mapNameStr:String = Map.getName(game.map.level, game.map.type);
 				if(game.map.type == Map.MAIN_DUNGEON) mapNameStr += ":" + game.map.level;
 				// save minion death by making tests for the minion data object return false
 				// (UserData.initMinion() makes a new data object when a minion is resurrected)

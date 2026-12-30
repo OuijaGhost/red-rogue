@@ -77,7 +77,7 @@ package com.robotacid.ui.menu {
 			var date:Date = new Date();
 			var str:String = "EPITAPH " + date.toLocaleString().toLocaleUpperCase() + "\n\n";
 			str += "red the " + game.player.nameStr + "\n";
-			str += "died in the " + Map.getName(game.map.type, game.map.level);
+			str += "died in the " + Map.getName(game.map.level, game.map.type);
 			if(game.map.type == Map.MAIN_DUNGEON) str += " (level " + game.map.level + ")";
 			str += "\n\n";
 			if(game.minion){

@@ -1,7 +1,8 @@
 # Known issues
 
-Problems found by reading the whole code while it was being commented. **None of them has been
-reproduced in the running game yet**, so reproduce one before fixing it. Nearly all were in the original game too.
+Problems found by reading the whole code while it was being commented. The ones that do not affect how the
+game plays have been fixed, see the end of this page. **Those still listed have not been reproduced in the
+running game**, so reproduce one before fixing it. Nearly all were in the original game too.
 
 The original repository takes no changes from this fork, so please do not report these there.
 
@@ -12,36 +13,10 @@ Places are given as file and function, because line numbers move.
 
 ## Read and confirmed in the code
 
-### Can stop the game or lose something
+### Can lose something
 
-- **The game can fail to start after the rogue's soul has been consumed** (`Game.consumedPlayerInit`).
-  It hides `searchButton` and `disarmButton`, which only exist with on-screen buttons. On a computer or a
-  Steam Deck that is an error, and since `playerConsumed` is kept in the settings it happens again at every
-  start, before the controls are connected. Fix: check that they exist, as `clearInstructions` does.
-- **An undead, hurt player in the doorway of the underworld portal causes an error every frame until healed**
-  (`Portal.main`). It uses `character.debrisType` before `character` has been set; it should be `game.player`.
-- **Saving can fail after the minion's soul was consumed in an earlier game** (`UserData.saveGameState`). It checks
-  `gameState.minion` but then uses `game.minion`, which can be null.
 - **Armour of indifference put through a portal rune is lost** (`Content`, the loop that equips monsters). It is taken
   off the list and then skipped, not left for a chest. **[seed]**
-
-### Controls and menus
-
-- **The default hot key 6, "minion shoot", does something else** (`UserData.initSettings`). Hot keys are stored as
-  positions in the menu. The position was already one out in the original, and the options this fork added have moved
-  it further: it now starts recording a hot key.
-- **Saved hot keys go wrong when a menu changes** (`HotKeyMap.execute`). It is meant to find an option again by its
-  name, but that never happens for hot keys loaded from a save. This also affects saves made before the fork
-  added options.
-- **"Set rng seed" needs a keyboard to leave** (`Menu.main`, the `MenuInputList` part). Touch has no way out, and a
-  controller only by entering ten digits, if a button is mapped to one.
-- The names of the comma and full stop keys are swapped (`Key.keyString`).
-
-### Sound
-
-- **Music can stay silent after quickly leaving the window and coming back** (`Game.changeMusic`,
-  `SoundManager.fadeMusic`). While a track is still fading out it counts as the current one, so it is not
-  started again.
 
 ### Rules
 
@@ -57,8 +32,6 @@ Places are given as file and function, because line numbers move.
   kind of missile with kinds of character. **[play]**
 - A kicked head hurts monsters below and to its left only when it is moving the other way
   (`Head.soccerCheck`, two contacts are swapped). **[play]**
-- The death screen names the wrong place (`DeathMenu`, `Player.death`, `Minion.death`: `Map.getName` is called with
-  its arguments the wrong way round).
 
 ## Reported by one reading, not checked again
 
@@ -83,18 +56,31 @@ Places are given as file and function, because line numbers move.
 
 In order of what they give for the effort.
 
-1. **Find options by name, not position, in hot keys** (`HotKeyMap`, `UserData`, `IconButton`, `MissileButton`). Fixes
-   the hot key problems above and makes adding options safe.
-2. **One place for the arithmetic of effects.** `Effect.apply`, `main`, `dismiss` and `Character.setStats` each repeat
+1. **One place for the arithmetic of effects.** `Effect.apply`, `main`, `dismiss` and `Character.setStats` each repeat
    it by hand, which is where several of the bugs come from. One `modifyStats(sign, levels)`.
-3. **An automatic check of level making**: build the levels of a few fixed seeds and compare a checksum. Without it
+2. **An automatic check of level making**: build the levels of a few fixed seeds and compare a checksum. Without it
    nobody can safely touch `MapBitmap`, `Map` or `Content`.
-4. **Report errors in builds.** `resizeView`, `placeVertical` and `layoutButtons` in `Game` catch every error and only
-   `trace` it, and `trace` is stripped. One failure silently skips the rest of the layout.
-5. **Split the longest functions**: `Game.setLevel` (about 320 lines: loading characters, areas and the end of the game could
+3. **Split the longest functions**: `Game.setLevel` (about 320 lines: loading characters, areas and the end of the game could
    be their own), `GameMenu.executeSelection` (about 500).
-6. **Share what is copied**: `FilterCollider` repeats most of `Collider` and has drifted; `TitleMenu` repeats settings code
+4. **Share what is copied**: `FilterCollider` repeats most of `Collider` and has drifted; `TitleMenu` repeats settings code
    from `GameMenu`; the damage sums are in `Character`, `Missile` and `Explosion`; the "null, one or an Array"
    handling of a map cell is in four places.
-7. **Remove what is never used**: the crushing code, `CollisionWorld.addCollider`, `multiRender`, `XorRandom`
+5. **Remove what is never used**: the crushing code, `CollisionWorld.addCollider`, `multiRender`, `XorRandom`
    and `create2DArray`. Search for each name first.
+
+## Fixed
+
+Each of these was made to happen in the old build and then checked in the new one, except where noted.
+
+- The game failed to start after the rogue's soul had been consumed, without on-screen buttons.
+- An error every frame for a hurt, undead player in the underworld portal.
+- Saving failed after the minion's soul had been consumed in an earlier game.
+- Hot key 6, "minion shoot", went to the wrong option, and hot keys loaded from a save were followed by position
+  only. They are now found by name, in older saves too. A hot key whose option is gone does nothing.
+- A hot key pressed while its menu was locked could cause an error every frame.
+- "Set rng seed" could not be left without a keyboard. Left, or a swipe left, now goes back.
+- Music stayed silent after quickly leaving the window and coming back.
+- The epitaph and the death records named the wrong place, and the comma and full stop keys had each other's names.
+  (Checked in the epitaph; the records use the same call.)
+- An error in the screen layout was hidden and skipped the rest of the layout. The steps are now separate, and an
+  error is written to the console and the player's output.

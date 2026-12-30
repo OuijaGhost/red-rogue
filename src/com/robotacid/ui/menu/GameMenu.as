@@ -58,9 +58,9 @@
 	 *   2. Create it in the constructor under MENU OPTIONS. Leave out the target to have it execute, or
 	 *      give it a MenuList to lead to. Set help, recordable = false if no hot key should reach it, and
 	 *      selectionStep if the menu should not return to the trunk afterwards.
-	 *   3. Under OPTION ARRAYS, push it on to the options of the list it belongs in. Put it last if you
-	 *      can: hot keys loaded from the settings follow the position in the list (see HotKeyMap), as do
-	 *      the default hot keys in UserData.initSettings() and the paths in IconButton and MissileButton.
+	 *   3. Under OPTION ARRAYS, push it on to the options of the list it belongs in, anywhere in the
+	 *      list. Hot keys are saved by the option's name (see HotKeyMap), so choose one you will keep. The
+	 *      default hot keys in UserData.initSettings(), IconButton and MissileButton go by name as well.
 	 *   4. Add a branch for it to executeSelection().
 	 *
 	 * For an on / off setting, give it onOffList as its target. In place of step 4, add a branch to

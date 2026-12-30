@@ -338,6 +338,11 @@
 			if(!currentMusic) return 0;
 			return (getTimer() - musicTime) % sounds[currentMusic].length;
 		}
+		/* Is this the current music, and staying? A track that is fading out is still currentMusic until it is silent */
+		public static function musicIs(name:String):Boolean{
+			return Boolean(name) && currentMusic == name && !(soundLoops[name] && soundLoops[name].fadeStep < 0);
+		}
+		
 		public static function setTime(newTime:int):void{
 			musicTime = getTimer() - newTime;
 		}
@@ -346,14 +351,15 @@
 		 * Fades out currentMusic at the same rate
 		 *
 		 * step is volume per frame, start is in ms, playOnce only works with a start of 0.
-		 * Fading in the track that is already currentMusic does nothing, even if it is on its way out */
+		 * Fading in the track that is already currentMusic does nothing, unless it is on its way out: then it
+		 * comes back up from the volume it had got down to */
 		public static function fadeMusic(name:String, step:Number = DEFAULT_FADE_STEP, start:int = 0, playOnce:Boolean = false):void{
 			
 			// unknown name, already fading that way, already playing, or nothing to fade out
 			if(
 				!sounds[name] ||
 				(soundLoops[name] && soundLoops[name].fadeStep * step > 0) ||
-				(step > 0 && currentMusic == name) ||
+				(step > 0 && musicIs(name)) ||
 				(step < 0 && !soundLoops[name])
 			) return;
 			

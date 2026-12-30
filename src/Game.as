@@ -640,30 +640,42 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			var mid:Function = function(d:DisplayObject):void{
 				if(d) d.x = ((WIDTH - d.width) * 0.5) >> 0;
 			};
-			try{
-				// title and click to play screens
+			// in separate steps, so that a problem with one thing does not leave the rest out of place
+			attempt("title", function():void{
 				if(titleGfx) mid(titleGfx.getChildAt(0));
 				mid(titlePressMenuText);
 				if(focusPrompt){
 					mid((focusPrompt.getChildAt(0) as Sprite).getChildAt(0));
 					mid(focusPrompt.getChildAt(1));
 				}
-				// interface
+			});
+			attempt("console", function():void{
 				if(console) console.fitView();
 				if(enemyHealthBar) enemyHealthBar.x = WIDTH - 32;
 				if(fpsText) fpsText.x = WIDTH - (fpsText.width + 2);
+			});
+			attempt("menus", function():void{
 				if(gameMenu) gameMenu.setWidth(WIDTH);
 				if(deathMenu) deathMenu.setWidth(WIDTH);
 				if(playerConsumedMenu) playerConsumedMenu.setWidth(WIDTH);
 				if(titleMenu) titleMenu.setWidth(WIDTH);
 				if(dialog) dialog.x = WIDTH * 0.5;
-				placeVertical();
+			});
+			placeVertical();
+			attempt("transition", function():void{
 				if(transition) transition.fitView();
+			});
+			attempt("sleep", function():void{
 				if(sleep) sleep.fitView();
+			});
+			attempt("instructions", function():void{
 				if(instructions) instructions.x = ((WIDTH - MIN_WIDTH) * 0.5) >> 0;
 				if(epilogue) epilogue.fitView();
+			});
+			attempt("player", function():void{
 				if(player && player.brain is PlayerBrain) (player.brain as PlayerBrain).fitView();
-				// the level
+			});
+			attempt("camera", function():void{
 				if(renderer){
 					if(renderer.blockRect){
 						renderer.blockRect.width = WIDTH;
@@ -676,6 +688,8 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 					// jump to the new position, panning there would show the edge of what is drawn
 					renderer.snapCamera = true;
 				}
+			});
+			attempt("level", function():void{
 				if(mapTileManager){
 					mapTileManager.viewWidth = WIDTH;
 					mapTileManager.tilesWidth = Math.ceil(WIDTH * INV_SCALE);
@@ -686,6 +700,8 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 					// makes its next main() load or drop tiles on every side, not just where the view scrolled
 					mapTileManager.refit = true;
 				}
+			});
+			attempt("drawing", function():void{
 				// the level is only drawn while the game is running, draw it now if it is on show
 				// behind a menu or a dialog
 				if(
@@ -693,9 +709,32 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 					transition && !transition.active && player && map && mapTileManager && lightMap &&
 					renderer && renderer.bitmap && renderer.bitmap.parent
 				) renderer.main();
+			});
+		}
+
+		private static var reportedErrors:Object = {};
+		
+		/* Runs a step of the layout and reports an error in it, instead of letting it stop everything else */
+		private static function attempt(what:String, step:Function):void{
+			try{
+				step();
 			} catch(e:Error){
-				trace("resize view: " + e);
+				reportError("screen layout, " + what, e);
 			}
+		}
+		
+		/* Notes an error the game can carry on from, once for each place: in the player's own output (the
+		 * launcher's window, the browser's console) and in the game's console. trace() is fetched by name because
+		 * build.sh leaves out ordinary trace calls. This must never cause an error itself */
+		public static function reportError(what:String, e:Error):void{
+			if(reportedErrors[what]) return;
+			reportedErrors[what] = true;
+			try{
+				(getDefinitionByName("trace") as Function)("Red Rogue error in " + what + ": " + (e.getStackTrace() || e));
+			} catch(e2:Error){}
+			try{
+				if(game && game.console) game.console.print("error in " + what);
+			} catch(e3:Error){}
 		}
 
 		/* Fits the game to the window: widens or narrows the view to the window's shape, scales it to fill
@@ -756,7 +795,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 				if(dialog) dialog.y = HEIGHT * 0.5;
 				if(instructions) instructions.y = top;
 			} catch(e:Error){
-				trace("place vertical: " + e);
+				reportError("screen layout, vertical", e);
 			}
 		}
 		
@@ -851,7 +890,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 					if(touchPad && touchPad.parent) touchPad.parent.removeChild(touchPad);
 				}
 			} catch(e:Error){
-				trace("layout buttons: " + e);
+				reportError("screen layout, buttons", e);
 			}
 		}
 		
@@ -1860,17 +1899,17 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			var name:String;
 			if(SoundManager.soundLoops["underworldMusic2"]) SoundManager.fadeLoopSound("underworldMusic2", -SoundManager.DEFAULT_FADE_STEP);
 			if(playerSelectedMusic){
-				if(SoundManager.music && SoundManager.currentMusic != playerSelectedMusic) SoundManager.fadeMusic(playerSelectedMusic);
+				if(SoundManager.music && !SoundManager.musicIs(playerSelectedMusic)) SoundManager.fadeMusic(playerSelectedMusic);
 			} else if(state == UNFOCUSED || state == INSTRUCTIONS || state == EPILOGUE){
 				if(SoundManager.currentMusic){
 					SoundManager.fadeMusic(SoundManager.currentMusic, -SoundManager.DEFAULT_FADE_STEP);
 				}
 			} else if(state == TITLE){
-				if(SoundManager.music && SoundManager.currentMusic != "introMusic") SoundManager.fadeMusic("introMusic", SoundManager.DEFAULT_FADE_STEP, 0, true);
+				if(SoundManager.music && !SoundManager.musicIs("introMusic")) SoundManager.fadeMusic("introMusic", SoundManager.DEFAULT_FADE_STEP, 0, true);
 			} else {
 				if(player && player.asleep){
 					name = "sleepMusic";
-					if(!SoundManager.currentMusic || SoundManager.currentMusic != name){
+					if(!SoundManager.musicIs(name)){
 						start = int(SoundManager.musicTimes[name]);
 						SoundManager.fadeMusic(name, 1.0 / 60, start);
 					}
@@ -1878,19 +1917,20 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 					if(map.type == Map.AREA){
 						if(map.level == Map.OVERWORLD) name = "overworldMusic";
 						else if(map.level == Map.UNDERWORLD) name = "underworldMusic1";
-						if(!SoundManager.currentMusic || SoundManager.currentMusic != name){
+						if(!SoundManager.musicIs(name)){
 							if(map.level == Map.OVERWORLD){
 								start = int(SoundManager.musicTimes[name]);
 							} else if(map.level == Map.UNDERWORLD){
-								// the underworld has two tracks playing together, the first begins from half way
+								// the underworld has two tracks playing together, the first begins from half way.
+								// if the second is still fading out (see above) this turns it round
 								start = (SoundManager.sounds["underworldMusic1"] as Sound).length * 0.5;
-								if(SoundManager.music && !SoundManager.soundLoops["underworldMusic2"]) SoundManager.fadeLoopSound("underworldMusic2");
+								if(SoundManager.music) SoundManager.fadeLoopSound("underworldMusic2");
 							}
 							SoundManager.fadeMusic(name, SoundManager.DEFAULT_FADE_STEP, start);
 						}
 					} else {
 						name = Map.ZONE_NAMES[map.zone] + "Music";
-						if(!SoundManager.currentMusic || SoundManager.currentMusic != name){
+						if(!SoundManager.musicIs(name)){
 							start = int(SoundManager.musicTimes[name]);
 							SoundManager.fadeMusic(name, SoundManager.DEFAULT_FADE_STEP, start);
 						}
@@ -2090,8 +2130,9 @@ clickToPlayText.text = (MOBILE ? "tap" : "click") + " to play";
 			miniMap.visible = false;
 			keyItemStatus.visible = false;
 			playerActionBar.visible = false;
-			searchButton.visible = false;
-			disarmButton.visible = false;
+			// these only exist with on-screen buttons
+			if(searchButton) searchButton.visible = false;
+			if(disarmButton) disarmButton.visible = false;
 			playerConsumedMenu.select(0);
 			menuCarousel.setCurrentMenu(playerConsumedMenu);
 		}

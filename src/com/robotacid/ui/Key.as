@@ -256,9 +256,9 @@ package com.robotacid.ui {
 				case 186:
 					return ":";
 				case 188:
-					return ".";
-				case 190:
 					return ",";
+				case 190:
+					return ".";
 				case 191:
 					return "?";
 				case 109:

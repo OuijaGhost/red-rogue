@@ -629,7 +629,7 @@
 					UserData.gameState.dead = true;
 					UserData.settings.hasDied = true;
 					UserData.push();
-					var mapNameStr:String = Map.getName(game.map.type, game.map.level);
+					var mapNameStr:String = Map.getName(game.map.level, game.map.type);
 					if(game.map.type == Map.MAIN_DUNGEON) mapNameStr += ":" + game.map.level;
 					game.trackEvent("player death", mapNameStr);
 				}
