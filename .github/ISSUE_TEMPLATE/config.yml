@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Steam Deck help
+    url: https://github.com/OuijaGhost/red-rogue/blob/controller-and-resolution/docs/STEAM_DECK.md#if-something-goes-wrong
+    about: What to do if a step of the install does not work
+  - name: How to play
+    url: https://github.com/OuijaGhost/red-rogue/blob/controller-and-resolution/docs/PLAYING.md
+    about: Controls, options and where your save is

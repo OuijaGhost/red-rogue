@@ -121,6 +121,7 @@
 		public var steedOption:MenuOption;
 		public var nateOption:MenuOption;
 		public var forkOption:MenuOption;
+		public var claudeOption:MenuOption;
 		public var redRogueOption:MenuOption;
 		public var copySeedOption:MenuOption;
 		public var addDebugMenuOption:MenuOption;
@@ -299,6 +300,9 @@
 			// the fork: its maintainer is credited so that problems with it go there, not to the authors
 			forkOption = new MenuOption("ouijaghost - this fork");
 			forkOption.help = "opens a window to the fork that added controller, wide screen, steam deck and phone support. report its problems there, not to the authors.";
+			// asked for by aaron steed: players should be able to see that the fork's code was written with an ai
+			claudeOption = new MenuOption("claude (ai) - fork code only");
+			claudeOption.help = "claude, an ai coding assistant, is co-author of the fork's code. it made none of the game's art, sound or music. opens a window to the details.";
 			redRogueOption = new MenuOption("red rogue website");
 			redRogueOption.help = "opens a window to redrogue.net, where the game can be downloaded.";
 			
@@ -447,6 +451,7 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 			creditsList.options.push(steedOption);
 			creditsList.options.push(nateOption);
 			creditsList.options.push(forkOption);
+			creditsList.options.push(claudeOption);
 			creditsList.options.push(redRogueOption);
 			
 			onOffList.options.push(onOffOption);
@@ -1158,6 +1163,10 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 				
 			} else if(option == forkOption){
 				url = "https://github.com/OuijaGhost/red-rogue";
+				openURL();
+				
+			} else if(option == claudeOption){
+				url = "https://github.com/OuijaGhost/red-rogue/blob/controller-and-resolution/CREDITS.md";
 				openURL();
 				
 			} else if(option == redRogueOption){

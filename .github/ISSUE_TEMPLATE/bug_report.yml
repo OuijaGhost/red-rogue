@@ -1,0 +1,43 @@
+name: Something is broken
+description: The game crashes, does not start, or does something it should not
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thank you for reporting it. Please look through the [known issues](https://github.com/OuijaGhost/red-rogue/blob/controller-and-resolution/docs/KNOWN_ISSUES.md) first.
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where are you playing?
+      options:
+        - Steam Deck
+        - Windows (standalone, RedRogue.exe)
+        - Windows (Ruffle, redrogue.cmd)
+        - Linux
+        - Android
+        - Browser
+        - Built it myself
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what the game did instead.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and controller
+      placeholder: "Pixel 7, Android 16 / Xbox controller through Steam"
+  - type: input
+    id: version
+    attributes:
+      label: Release you downloaded
+      placeholder: 1.1.0-fork.1
+  - type: textarea
+    id: more
+    attributes:
+      label: Screenshot or log
+      description: On a Steam Deck, Linux, or Windows with Ruffle, redrogue.log is next to the game.

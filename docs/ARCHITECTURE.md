@@ -5,7 +5,7 @@ each file give the detail. Problems we already know about are in [KNOWN_ISSUES.m
 
 The game is ActionScript 3, built with Apache Flex into one file, `game.swf`. That one file runs
 in Ruffle (Steam Deck, Windows, web page) and is also packed with Adobe AIR (Windows program,
-Android app). See [Building](../README.md#building).
+Android app). See [Building](BUILDING.md).
 
 ## Where things are
 

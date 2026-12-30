@@ -216,6 +216,10 @@ package com.robotacid.ui.menu {
 				gameMenu.url = "https://github.com/OuijaGhost/red-rogue";
 				gameMenu.openURL();
 			
+			} else if(option == gameMenu.claudeOption){
+				gameMenu.url = "https://github.com/OuijaGhost/red-rogue/blob/controller-and-resolution/CREDITS.md";
+				gameMenu.openURL();
+			
 			} else if(option == gameMenu.redRogueOption){
 				gameMenu.url = "http://redrogue.net";
 				gameMenu.openURL();

@@ -1,0 +1,17 @@
+name: Idea
+description: Something that would make this fork nicer to use
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: This fork leaves the art, sound and rules of the game as the authors made them. Ideas for devices, controls, screens and menus are welcome.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What would it help with?
