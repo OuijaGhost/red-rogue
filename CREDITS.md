@@ -30,6 +30,9 @@ Aaron Steed asked that this be made clear, so that people can use their own judg
 
   `5fef5ef` is his last commit, and the command prints nothing. All the art, sound and music is in that
   folder.
+- **What Claude saw:** screenshots of the game while testing, and the pictures made for this fork. The
+  maintainer's account is set not to allow chats and coding sessions to be used to train Anthropic's AI
+  models.
 - **Where a new picture was needed:** the app icon and the Steam library pictures are the game's own title
   letters, laid out by a script. The touch joystick is a few lines drawn by the code. The screenshots are
   the game itself, taken with a test build.
