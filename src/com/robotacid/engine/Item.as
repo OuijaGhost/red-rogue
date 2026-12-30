@@ -24,26 +24,37 @@
 	* These are equippable, and usable in numerous ways.
 	* This objects serves to bring all items in the game under one roof.
 	*
+	* type and name together say what it is: name is an index into the lists in itemStats.json for that type.
+	* Two special cases: the name of a HEART is the Character name (race) it came from, and FACE armour (the
+	* Face subclass) keeps the race it turns the wearer into in level.
+	*
+	* An item is only an active Entity with a collider while it lies on the map (location == DROPPED). Carried
+	* items are held in the inventory menu (player and minion) or in Character.loot (everyone else). Make items
+	* with Content.XMLToEntity(), it picks the right class and applies the enchantments.
+	*
 	* @author Aaron Steed, robotacid.com
 	*/
 	public class Item extends ColliderEntity{
 		
-		public var type:int;
-		public var level:int;
+		public var type:int; // WEAPON, ARMOUR, RUNE, ...
+		public var level:int; // 1 to MAX_LEVEL, adds to the stats
 		public var nameStr:String;
 		
 		// states
-		public var location:int;
-		public var stacked:Boolean;
-		public var holyState:int;
-		public var twinkleCount:int;
-		public var range:int;
-		public var position:int;
-		public var user:Character;
-		public var uniqueNameStr:String;
+		public var location:int; // see the location constants
+		public var stacked:Boolean; // stands for several identical items in the inventory menu
+		public var holyState:int; // cursed or blessed, see the holy state constants
+		public var twinkleCount:int; // frames until the next twinkle
+		public var range:int; // bit flags: MELEE, MISSILE, THROWN. A weapon can have several
+		public var position:int; // armour only: HAT follows the head, FULL_BODY does not
+		public var user:Character; // who has this equipped, or null
+		public var uniqueNameStr:String; // a name of its own, shown instead of the type. null for none
+		// Character type flags (PLAYER, MINION) of whoever threw this, so that it goes back in their hand when
+		// it is picked up again. 0 for off
 		public var autoEquip:int;
 		
 		// stats
+		// (these are added to the stats of the Character using the item, for their meaning see Character)
 		public var damage:Number;
 		public var attack:Number;
 		public var defence:Number;
@@ -52,16 +63,18 @@
 		public var endurance:Number;
 		public var leech:Number;
 		public var thorns:Number;
-		public var butcher:Number;
+		public var butcher:Number; // added to the chance of plucking a heart from a kill
 		
+		// the enchantments, null when there are none
 		public var effects:Vector.<Effect>;
-		public var missileGfxClass:Class;
-		private var bounds:Rectangle;
+		public var missileGfxClass:Class; // what a MISSILE weapon shoots
+		private var bounds:Rectangle; // of the graphic with a 1 pixel border, used to place it when dropped
 		
-		/* Holds the status of what rune names have been learned */
+		/* Holds the status of what rune names have been learned: the name to show for each rune, UNIDENTIFIED
+		 * until revealName() is called for it */
 		public static var runeNames:Array;
 		
-		/* When setting stats for an item, this flag is used to block a recursive loop */
+		/* Not read anywhere. The recursive loop when equipping armour that changes stats is blocked in Face */
 		private static var recursionBlock:Boolean = false;
 		
 		// types
@@ -73,13 +86,15 @@
 		public static const KEY:int = 5;
 		
 		// location
+		// made, but nowhere in the game yet
 		public static const UNASSIGNED:int = 0;
-		public static const DROPPED:int = 1;
+		public static const DROPPED:int = 1; // lying on the map
 		public static const INVENTORY:int = 2;
 		public static const EQUIPPED:int = 3;
-		public static const FLIGHT:int = 4;
+		public static const FLIGHT:int = 4; // thrown, carried by a Missile
 		
 		// ranges
+		// (bit flags, "weapon ranges" in itemStats.json holds the sum of them for each weapon)
 		public static const MELEE:int = 1 << 0;
 		public static const MISSILE:int = 1 << 1;
 		public static const THROWN:int = 1 << 2;
@@ -92,6 +107,8 @@
 		// references to itemStats.json which I may want to change
 		
 		// weapons
+		// The number is the position in the lists in itemStats.json, and is what goes in save files:
+		// never renumber these, only add to the end
 		public static const KNIFE:int = 0;
 		public static const GAUNTLET:int = 1;
 		public static const DAGGER:int = 2;
@@ -166,7 +183,7 @@
 		
 		// holy states
 		public static const NO_CURSE:int = 0;
-		public static const CURSE_HIDDEN:int = 1;
+		public static const CURSE_HIDDEN:int = 1; // cursed, but the player does not know yet
 		public static const CURSE_REVEALED:int = 2;
 		public static const BLESSED:int = 3;
 		
@@ -174,14 +191,17 @@
 		public static const DROP_GLOW_FILTER:GlowFilter = new GlowFilter(0xFFFFFF, 0.5, 2, 2, 1000);
 		public static const INDIFFERENCE_ALPHA:Number = 0.5;
 		/* We don't want the RNG to create leech and yendor items */
-		public static const ITEM_MAX:int = 19;
-		public static const HEALTH_PER_HEART:Number = 0.333;
+		public static const ITEM_MAX:int = 19; // not read anywhere
+		public static const HEALTH_PER_HEART:Number = 0.333; // share of the health of the heart's race
 		public static const TWINKLE_DELAY:int = 20;
 		public static const UNIDENTIFIED:String = "?";
 		
+		// Balance data. Game decodes the JSON into stats at start up. Every key is a list with one entry per item
+		// name, "x levels" is what each item level adds to "x"
 		[Embed(source = "itemStats.json", mimeType = "application/octet-stream")] public static var statsData:Class;
 		public static var stats:Object;
 		
+		/* Starts inactive and without a collider, see dropToMap() and collect() */
 		public function Item(mc:DisplayObject, name:int, type:int, level:int) {
 			super(mc, false);
 			this.type = type;
@@ -199,6 +219,8 @@
 			twinkleCount = TWINKLE_DELAY + game.random.range(TWINKLE_DELAY);
 		}
 		
+		/* Sets all stats from itemStats.json using type, name, level and effects. Call it after changing any of
+		 * those. The result for a stat is: base + per level * level */
 		public function setStats():void{
 			var i:int, effect:Effect;
 			if(type == WEAPON){
@@ -225,6 +247,7 @@
 				} else {
 					leech = 0;
 				}
+				// some enchantments only raise a stat of the item, the rest act on Characters (see Effect.applicable)
 				if(effects){
 					for(i = 0; i < effects.length; i++){
 						effect = effects[i];
@@ -243,6 +266,7 @@
 				if(name == BEES){
 					thorns = Effect.THORNS_PER_LEVEL * level;
 				} else if(name == KNIVES){
+					// knives reflect twice the damage that bees do
 					thorns = Effect.THORNS_PER_LEVEL * level * 2;
 				} else {
 					thorns = 0;
@@ -269,6 +293,7 @@
 		/* Initialises the collider for this Entity */
 		override public function createCollider(x:Number, y:Number, properties:int, ignoreProperties:int, state:int = 0, positionByBase:Boolean = true):void{
 			
+			// Items drawn by code can have no size of their own
 			bounds = gfx.getBounds(gfx);
 			if(bounds.width == 0){
 				bounds.x = 0;
@@ -289,8 +314,10 @@
 			mapY = (collider.y + collider.height * 0.5) * Game.INV_SCALE;
 		}
 		
+		/* Runs from game.items while on the map: tracks the tile, hides it in the dark, handles pick up */
 		override public function main():void {
 			if(collider.state == Collider.STACK){
+				// out of view: park on the map until the view returns
 				if(!game.mapTileManager.contains(collider.x + collider.width * 0.5, collider.y + collider.height * 0.5)) remove();
 			} else {
 				mapX = (collider.x + collider.width * 0.5) * Game.INV_SCALE;
@@ -303,6 +330,7 @@
 			
 			// check for collection by player
 			if(
+				// the player picks up by pressing up while overlapping the item
 				(game.player.actions & Collider.UP) &&
 				!game.player.indifferent &&
 				collider.x + collider.width > game.player.collider.x &&
@@ -321,6 +349,9 @@
 			}
 		}
 		
+		/* Moves the item from the map or the air to a Character: into the inventory for the player and the minion,
+		 * otherwise into their loot. Quest gems and keys are used up here instead of being stored.
+		 * print: announce it in the console. caught: it was caught in flight */
 		public function collect(character:Character, print:Boolean = true, caught:Boolean = false):void{
 			if(location == DROPPED){
 				collider.world.removeCollider(collider);
@@ -341,6 +372,7 @@
 				if(print && type == ARMOUR && name == YENDOR){
 					game.gameMenu.loreList.questsList.questCheck(QuestMenuOption.MACGUFFIN);
 				}
+				// put a thrown weapon back in the hand of its thrower, unless that hand is taken or they are shooting
 				if(type == WEAPON && (range & THROWN) && autoEquip){
 					if((autoEquip & Character.MINION) && game.minion && !game.minion.throwable && !(game.minion.weapon && (game.minion.weapon.range & MISSILE))) game.minion.equip(this, true);
 					else if((autoEquip & Character.PLAYER) && !game.player.throwable && !(game.player.weapon && (game.player.weapon.range & MISSILE))) game.player.equip(this, true);
@@ -349,6 +381,7 @@
 				if(print && caught) game.console.print(character.nameToString() + " caught " + nameToString());
 				character.loot.push(this);
 			}
+			// undo setDroppedRender()
 			gfx.filters = [];
 			gfx.visible = true;
 			gfx.scaleX = 1;
@@ -356,6 +389,8 @@
 		
 		/* Puts this item on the map */
 		public function dropToMap(mx:int, my:int, active:Boolean = true):void{
+			// mx and my are in tiles. active false is for items made with the level, these are placed on the map's
+			// entities layer by the caller and are activated by MapTileConverter when they come into view
 			location = DROPPED;
 			mapX = mx;
 			mapY = my;
@@ -393,6 +428,7 @@
 		
 		/* Increases current level of item and sets attributes accordingly */
 		public function levelUp(n:int = 1):void{
+			// always goes up by one, n is only used in the test for the maximum
 			if(!(type == WEAPON || type == ARMOUR)) return;
 			if(level + n <= Game.MAX_LEVEL){
 				level += 1;
@@ -411,6 +447,8 @@
 		
 		/* Can this item be enchanted? */
 		public function enchantable(runeName:int):Boolean{
+			// Only refuses what would have no use: a level or an effect at its maximum, or a portal to
+			// an item dungeon from outside of the main dungeon
 			if(level == Game.MAX_LEVEL && (
 				runeName == XP ||
 				(
@@ -437,6 +475,7 @@
 			
 			holyState = CURSE_HIDDEN;
 			
+			// the wearer notices at once
 			if(location == EQUIPPED){
 				revealCurse();
 			}
@@ -444,6 +483,7 @@
 		
 		/* Reveals that this item is cursed in the menu */
 		public function revealCurse(identify:Boolean = false):void{
+			// identify is true when a rune reveals it, user can be null then
 			if(identify || (user && (user == game.player || user == game.minion))){
 				var str:String = uniqueNameStr ? uniqueNameStr : nameStr;
 				game.console.print("the " + str + " is cursed!");
@@ -455,6 +495,8 @@
 		
 		/* Adds special abilities to a Character when equipped */
 		public function addBuff(character:Character):void{
+			// Called by Character.equip(). Effects are handled there, this is for what the item does by itself.
+			// Everything done here must be undone in removeBuff()
 			var i:int, brain:Brain;
 			if(thorns) character.thorns += thorns;
 			if(type == ARMOUR){
@@ -463,11 +505,13 @@
 				} else if(name == INDIFFERENCE){
 					// indifference cancels collision with monsters and makes monsters ignore the user
 					character.gfx.alpha = INDIFFERENCE_ALPHA;
+					// most things already ignore corpses, so posing as one lets the user pass through them
 					character.collider.properties |= Collider.CORPSE;
 					character.indifferent = true;
 					if(character.type == Character.PLAYER || character.type == Character.MINION){
 						character.collider.ignoreProperties |= Collider.MONSTER | Collider.HEAD | Collider.GATE;
 						for(i = 0; i < Brain.monsterCharacters.length; i++){
+							// make everyone hunting the user lose interest
 							brain = Brain.monsterCharacters[i].brain;
 							if(brain && brain.target == user) brain.clear();
 						}
@@ -497,6 +541,7 @@
 					// indifference cancels collision with monsters and makes monsters ignore the user
 					character.indifferent = false;
 					// character alpha should return to normal (there's few lines in the Character object that see to this)
+					// (see the end of Character.render())
 					character.collider.properties &= ~Collider.CORPSE;
 					if(character.type == Character.PLAYER || character.type == Character.MINION){
 						character.collider.ignoreProperties &= ~(Collider.MONSTER | Collider.HEAD | Collider.GATE);
@@ -525,6 +570,7 @@
 			if(type == WEAPON){
 				uniqueNameStr = stats["unique weapon names"][name][game.random.rangeInt(stats["unique weapon names"][name].length)];
 			} else if(type == ARMOUR){
+				// the level of a face is a race
 				if(name == FACE){
 					var str:String = Character.stats["unique names"][level][game.random.rangeInt(Character.stats["unique names"][level].length)];
 					uniqueNameStr = str + (str.charAt(str.length - 1) == "s" ? "'" : "'s") + " face";
@@ -538,6 +584,9 @@
 			return nameToString();
 		}
 		
+		/* The name for menus and the console, with prefixes:
+		 * w: worn by the player, m: worn by the minion, wt: / mt: held ready to throw,
+		 * - cursed, * blessed, + enchanted */
 		override public function nameToString():String {
 			var str:String = "";
 			if(user && user == game.player){
@@ -583,6 +632,8 @@
 			return str;
 		}
 		
+		/* The player learns what rune n does. Renames the option for that rune in runesList. The chaos rune is
+		 * never revealed */
 		public static function revealName(n:int, runesList:MenuList):void{
 			if(runeNames[n] != UNIDENTIFIED || n == CHAOS) return;
 			runeNames[n] = stats["rune names"][n];
@@ -599,6 +650,7 @@
 				}
 			}
 		}
+		/* Off screen: store it on the map and stop updating it */
 		override public function remove():void {
 			super.remove();
 			game.items.splice(game.items.indexOf(this), 1);
@@ -609,10 +661,12 @@
 			return item != this && item.type == type && item.name == name && item.level == level && !(type == ARMOUR || type == WEAPON);
 		}
 		
+		/* Makes a plain copy, without effects, curse or unique name. Used to split a stack of runes or hearts */
 		public function copy():Item{
 			return new Item(new (Object(gfx).constructor as Class), name, type, level);
 		}
 		
+		/* The text for the help box of the menu */
 		public function getHelpText():String{
 			var str:String = "";
 			if(type == RUNE){
@@ -644,6 +698,8 @@
 			return str;
 		}
 		
+		/* The item as an <item> node with an <effect> child for each enchantment, read by Content.XMLToEntity().
+		 * user (a name) and equippedToThrowable tell InventoryMenuList.loadFromObject() who to equip with it */
 		override public function toXML():XML{
 			var equippedToThrowable:Boolean = user && user.throwable && user.throwable == this;
 			var xml:XML = <item name={name} type={type} level={level} location={location} holyState={holyState} user={user ? user.nameToString() : ""} uniqueNameStr={uniqueNameStr} mapX={mapX} mapY={mapY} equippedToThrowable={equippedToThrowable} />;
@@ -655,6 +711,7 @@
 			return xml;
 		}
 		
+		/* Draws the item on the map. Equipped items are drawn as part of their Character */
 		override public function render():void {
 			gfx.x = collider.x - bounds.left;
 			gfx.y = collider.y - bounds.top;

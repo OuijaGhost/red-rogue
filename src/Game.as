@@ -78,8 +78,21 @@
 	 * Red Rogue
 	 *
 	 * A roguelike platform game
-	 * 
+	 *
 	 * This is the top level class that serves as a Controller to the rest of the code
+	 *
+	 * Preloader makes the only instance, which the rest of the code reaches through static "game"
+	 * variables filled in by the constructor. What lives here:
+	 *  - start up:   constructor, then addedToStage(), then init()
+	 *  - new game:   reset() empties the stage and runs init() again on the same instance
+	 *  - new level:  setLevel()
+	 *  - each frame: main(), 30 times a second, switched by "state"
+	 *  - the view:   fitView(), fitStage(), resizeView(), placeVertical(), layoutButtons()
+	 *  - input:      mouse, touch and swipe handling, and the menu key. Other keys are in ui/Key
+	 *
+	 * Coordinates: the level is in pixels, or in tiles of SCALE (16) pixels when a name starts with "map".
+	 * View coordinates run from 0, 0 to WIDTH, HEIGHT whatever the size of the window. This Sprite is
+	 * scaled up to fill the window, so its mouseX and mouseY are already view coordinates.
 	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
@@ -90,9 +103,13 @@
 		
 		public static const VERSION_NUM:Number = 1.10;
 		
+		// development switches. TEST_BED_INIT starts in the editor's test level, ONLINE shows the title
+		// screen and instructions first, CLEAR_SAVE throws away the saved game (not the settings) at start up
 		public static const TEST_BED_INIT:Boolean = false;
 		public static const ONLINE:Boolean = true;
 		public static const CLEAR_SAVE:Boolean = false;
+		// on-screen buttons and "tap" wording. On its own it means the app made by Main.as, which has a
+		// fixed size picture. Together with "touch" the picture is fitted to the screen
 		public static var MOBILE:Boolean = false;
 		// the on-screen buttons of the mobile version on a touch screen in a web page (-Ptouch=1): unlike
 		// the mobile app, the game still fits itself to the window there
@@ -109,6 +126,8 @@
 		public static const STICK_Y:Number = 60;
 		public static const STICK_RADIUS:Number = 50;
 		public static const STICK_KNOB:Number = 18;
+		// touchPad holds the controls under an upright picture. It is a sibling of Game, not a child, as
+		// Game's scrollRect cuts off anything drawn below the view
 		public var stick:Sprite;
 		public var stickKnob:Shape;
 		public var stickHeld:Boolean = false;
@@ -120,8 +139,10 @@
 		
 		public static var game:Game;
 		public static var renderer:Renderer;
+		// drawing surfaces over the level: debug is wiped every frame, debugStay never is
 		public static var debug:Graphics;
 		public static var debugStay:Graphics;
+		// the open dialog window, or null
 		public static var dialog:Dialog;
 		
 		// core engine objects
@@ -131,8 +152,10 @@
 		public var library:Library;
 		public var map:Map;
 		public var content:Content;
+		// the portal the player arrives by, set while the level's portals are being created
 		public var entrance:Portal;
 		public var world:CollisionWorld;
+		// for things that need not repeat. Level content uses Map.random, which follows the game's seed
 		public var random:Rng;
 		public var soundQueue:SoundQueue;
 		public var sleep:Sleep;
@@ -179,6 +202,8 @@
 		public var info:TextField;
 		
 		// lists
+		// what is alive in the current level. Entities put themselves in, main() updates each list and drops
+		// those with active set to false
 		public var entities:Vector.<Entity>;
 		public var items:Array;
 		public var torches:Vector.<Torch>;
@@ -188,15 +213,20 @@
 		public var explosions:Vector.<Explosion>;
 		
 		// states
+		// one of the states below (GAME, MENU...). The "previous" ones are what to go back to when the focus
+		// prompt or the instructions close
 		public var state:int;
 		public var focusPreviousState:int;
 		public var instructionsPreviousState:int;
+		// frameCount only moves on when the level does (not when paused), actualFrameCount moves every frame
 		public var frameCount:int;
 		public var actualFrameCount:int;
 		public var paused:Boolean;
 		public var shakeDirX:int;
 		public var shakeDirY:int;
+		// limits which items can turn up, starts again at 1 when a game is started or continued
 		public var deepestLevelReached:int;
+		// show "click to play" on the first init(). autoStart is set by a launcher to skip it
 		public var forceFocus:Boolean = true;
 		public static var autoStart:Boolean = false;
 		
@@ -212,24 +242,35 @@
 		// testing: with -Pdebug=1 -Pselftest=1 the game saves its settings, writes a small file through
 		// the launcher and closes itself, so a launcher can be checked without anyone at the controls
 		public static var selfTest:Boolean = false;
+		// frames counted: up to the self test, and between the passes that renew bitmap smoothing
 		private var selfTestCount:int = 0;
 		private var smoothCount:int = 0;
+		// frames spent on each level of the tour (5 seconds)
 		public static const TOUR_DELAY:int = 150;
+		// open portals by Portal.hashKey, so that opening a second one of a kind closes the first
 		public var portalHash:Object;
+		// a mode where time only passes while the player acts, see main()
 		public var dogmaticMode:Boolean;
+		// a track chosen in the menu that plays everywhere, or null to follow the level
 		public var playerSelectedMusic:String;
+		// extra lives from the cheat code: those in hand, and how many may still be claimed
 		public var lives:HiddenInt;
 		public var livesAvailable:HiddenInt;
 		public var multiplayer:Boolean;
+		// true until the instructions have been shown once this session
 		public var firstInstructions:Boolean;
+		// true while a scripted ending scene is due or playing, see the end of setLevel()
 		public var endGameEvent:Boolean;
 		
 		// mouse tracking
+		// a finger on a touch screen arrives as the mouse. The two counts hold the actualFrameCount of the
+		// last press and release
 		public var mousePressed:Boolean;
 		public var mousePressedCount:int;
 		public var mouseReleasedCount:int;
 		public var mouseVx:Number;
 		public var mouseVy:Number;
+		// the direction last returned by getMouseSwipe(), as Collider direction flags
 		public var mouseSwipeSent:int;
 		public var mouseSwipeCount:int;
 		public var mouseSwipeDelay:int;
@@ -237,9 +278,11 @@
 		private var lastMouseY:Number;
 		private var mouseDownX:Number;
 		private var mouseDownY:Number;
+		// frames since the mouse last moved, the pointer is hidden at HIDE_MOUSE_FRAMES
 		private var hideMouseFrames:int;
 		
 		public static const MOUSE_SWIPE_DELAY_DEFAULT:int = 4;
+		// turns an angle in radians into 32nds of a circle
 		public static const MOUSE_SWIPE_SEGMENT:Number = 32 / (Math.PI * 2);
 		
 		// temp variables
@@ -248,10 +291,19 @@
 		
 		// CONSTANTS
 		
+		// pixels to a tile
 		public static const SCALE:Number = 16;
 		public static const INV_SCALE:Number = 1.0 / 16;
 		
 		// states
+		// GAME is the only state in which the level runs. MENU, DIALOG, INSTRUCTIONS and UNFOCUSED freeze it
+		// and are laid over it. TITLE and EPILOGUE stand alone.
+		//  GAME <-> MENU            menuToggle(), the menu key or button
+		//  any -> DIALOG            Dialog, which puts back the state it found
+		//  any -> UNFOCUSED         onFocusLost(), and back in onFocus()
+		//  any -> INSTRUCTIONS      initInstructions(), and back in clearInstructions()
+		//  TITLE <-> GAME           TitleMenu, or quitting from the menu, by way of reset()
+		//  GAME -> EPILOGUE -> GAME epilogueInit(), then Epilogue starts a new game
 		public static const GAME:int = 0;
 		public static const MENU:int = 1;
 		public static const DIALOG:int = 2;
@@ -276,6 +328,7 @@ public static var WIDTH:Number = 320;
 		}
 		
 		// game key properties
+		// indexes into Key.custom, the keys the player has chosen
 		public static const UP_KEY:int = 0;
 		public static const DOWN_KEY:int = 1;
 		public static const LEFT_KEY:int = 2;
@@ -284,14 +337,18 @@ public static var WIDTH:Number = 320;
 		
 		public static const MAX_LEVEL:int = 20;
 		
+		// the top of the message console, which fills the bottom of the view. The level is shown above it
 		public static var CONSOLE_Y:Number = HEIGHT - Console.HEIGHT;
+		// health bars glow at or below this fraction
 		public static const HEALTH_GLOW_RATIO:Number = 0.3;
 		public static const DEFAULT_BAR_COL:uint = 0xFFCCCCCC;
 		public static const DISABLED_BAR_COL:uint = 0xFFAA0000;
 		public static const GLOW_BAR_COL:uint = 0xAA0000;
+		// keeps only the red of an image, a little darker: used on white text
 		public static const RED_COL:ColorTransform = new ColorTransform(1, 0, 0, 1, -85);
 		public static const HIDE_MOUSE_FRAMES:int = 45;
 		
+		// tiles from the player at which a sound can no longer be heard, sideways counts for more
 		public static const SOUND_DIST_MAX:int = 12;
 		public static const INV_SOUND_DIST_MAX:Number = 1.0 / SOUND_DIST_MAX;
 		public static const SOUND_HORIZ_DIST_MULTIPLIER:Number = 1.5;
@@ -299,6 +356,13 @@ public static var WIDTH:Number = 320;
 		public static var fullscreenOn:Boolean;
 		public static var allowScriptAccess:Boolean;
 		
+		/* Loads the stats and the save and builds everything that lasts for the whole session. What is on
+		 * screen is made in init(), once there is a stage. The order matters:
+		 *  1. static game references, as nearly every class below uses them
+		 *  2. Character.stats and Item.stats, which UserData.initGameState() reads
+		 *  3. UserData, whose settings decide the view width and the first state
+		 *  4. Library, then Renderer, which draws its blits from the library
+		 * Preloader calls fitView() before this, so WIDTH is already right for the window */
 		public function Game():void {
 			
 			game = this;
@@ -352,6 +416,7 @@ public static var WIDTH:Number = 320;
 			if(!UserData.settings.wideView) WIDTH = MIN_WIDTH;
 if(CLEAR_SAVE) UserData.gameState.dead = true;
 			// check the game is alive
+			// Player.death() marks the save as dead, so that closing the game does not undo a death
 			if(UserData.gameState.dead) UserData.initGameState();
 			
 			// misc static settings
@@ -363,6 +428,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			endGameEvent = false;
 			
 			firstInstructions = ONLINE;
+			// a player whose soul was consumed gets no title screen, only a view of the balrog
 			state = (!ONLINE || UserData.settings.playerConsumed || TEST_BED_INIT) ? GAME : TITLE;
 			
 			library = new Library;
@@ -370,6 +436,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			renderer = new Renderer(this);
 			renderer.init();
 			
+			// what particles fall through. Drips do land on ledges
 			DebrisFX.IGNORE_PROPERTIES = (
 				Collider.CHARACTER | Collider.LEDGE | Collider.LADDER | Collider.HEAD | Collider.CORPSE
 			);
@@ -377,6 +444,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 				Collider.CHARACTER | Collider.LADDER | Collider.HEAD | Collider.CORPSE
 			);
 			
+			// enchantments never picked at random for an item
 			Effect.BANNED_RANDOM_ENCHANTMENTS[Effect.PORTAL] = true;
 			Effect.BANNED_RANDOM_ENCHANTMENTS[Effect.NULL] = true;
 			Effect.BANNED_RANDOM_ENCHANTMENTS[Effect.CHAOS] = true;
@@ -411,10 +479,13 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			else addEventListener(Event.ADDED_TO_STAGE, addedToStage);
 		}
 		
+		/* The second part of start up, everything that needs the stage: input, launch flags, fitting the view
+		 * to the window. Then init() makes the first screen */
 		private function addedToStage(e:Event = null):void{
 			removeEventListener(Event.ADDED_TO_STAGE, init);
 			
 			// KEYS INIT
+			// Key and Gamepad are static and must only be set up once
 			if(!Key.initialized){
 				Key.init(stage);
 				Key.custom = UserData.settings.customKeys.slice();
@@ -423,6 +494,13 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 				// options from whatever started the game (ruffle -Pautostart=1 -Ppad=32:a,70:b)
 				try{
 					var launchParams:Object = stage.loaderInfo.parameters;
+					// autostart=1  started by a launcher as a program of its own: no "click to play", see standAlone
+					// debug=1      adds the debug menu and the fps counter
+					// touch=1      on-screen buttons and joystick, the web page asks for this on a touch screen
+					// files=1      saved files are written to the player's output for the launcher to collect
+					// tour=N       only with debug=1: walks down N levels by itself
+					// selftest=1   only with debug=1: saves, writes selftest.txt and closes
+					// pad=32:a,... key code:button name pairs, so that prompts name controller buttons
 					autoStart = launchParams.autostart == "1";
 					debugStart = launchParams.debug == "1";
 					if(launchParams.touch == "1") MOBILE = touch = true;
@@ -442,6 +520,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 					if(os == "AND" || os == "IOS"){
 						MOBILE = touch = true;
 						try{
+							// AIR classes are only ever looked up by name. The same swf runs where they do not exist
 							(getDefinitionByName("flash.desktop.NativeApplication") as Class)["nativeApplication"].systemIdleMode = "keepAwake";
 						} catch(e:Error){}
 					}
@@ -455,8 +534,10 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			// GRAPHICS INIT
 			
 			if(MOBILE && !touch){
+				// Main.as set the size of the screen, nothing is fitted here
 				scaleX = scaleY = 2;
 			} else {
+				// scrollRect cuts off what lies outside the view: the level's layers are always bigger than it
 				scrollRect = new Rectangle(0, 0, WIDTH, HEIGHT);
 				stage.addEventListener(Event.RESIZE, fitStage);
 				addEventListener(Event.ADDED, smoothAdded);
@@ -472,6 +553,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			init();
 		}
 		
+		/* FileManager wrote a file without asking where, so say where it went */
 		private function fileSent(fileName:String):void{
 			if(console) console.print("saved " + fileName.toLowerCase() + " to " + (FileManager.air ? FileManager.folderName : "the files folder"));
 		}
@@ -481,9 +563,11 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 		 * saves the settings, writes a line about the screen to selftest.txt and closes, to check a build works */
 		private var airStarted:Boolean = false;
 		private function airInvoked(e:Event):void{
+			// e is an InvokeEvent, read by name because that class only exists under AIR
 			try{
 				var args:Array = e["arguments"] as Array;
 				if(args && args.indexOf("selftest") > -1) selfTest = true;
+				// invoke comes again if the program is started twice, only the first may change to fullscreen
 				if(!airStarted){
 					airStarted = true;
 					if(!(args && args.indexOf("windowed") > -1)){
@@ -512,6 +596,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 				stage.addEventListener("rightClick", ignoreRightClick);
 			} catch(e:Error){}
 		}
+		/* Nothing to do, being listened for is enough */
 		private static function ignoreRightClick(e:Event):void{}
 
 		/* Chooses how wide the view is from the shape of the window: 4:3 gives the original
@@ -528,7 +613,9 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 		public static function widthFor(stage:Stage):Number{
 			var w:Number = stage.stageWidth;
 			var h:Number = stage.stageHeight;
+			// the window may have no size yet
 			if(!(w > 0 && h > 0)) return WIDTH;
+			// 0.01 keeps an exact shape such as 4:3 from rounding down a pixel, an even width can be halved
 			var n:int = Math.floor(MIN_HEIGHT * w / h + 0.01);
 			n -= n % 2;
 			if(n < MIN_WIDTH) n = MIN_WIDTH;
@@ -543,11 +630,13 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 		 * a WIDTH wide window, so nothing the level's objects hold on to has to be replaced. What is
 		 * left is to move or re-make the things laid out from the edges or the middle of the view */
 		public function resizeView(n:Number, tall:Number = 240, force:Boolean = false):void{
+			// "force" is for when the layout changes though the size does not (the screen was turned)
 			if((MOBILE && !touch) || (n == WIDTH && tall == HEIGHT && !force)) return;
 			WIDTH = n;
 			HEIGHT = tall;
 			CONSOLE_Y = HEIGHT - Console.HEIGHT;
 			scrollRect = new Rectangle(0, 0, WIDTH, HEIGHT);
+			// centers something in the view on a whole pixel. Each item below may not exist yet, or ever
 			var mid:Function = function(d:DisplayObject):void{
 				if(d) d.x = ((WIDTH - d.width) * 0.5) >> 0;
 			};
@@ -592,7 +681,9 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 					mapTileManager.tilesWidth = Math.ceil(WIDTH * INV_SCALE);
 					mapTileManager.viewHeight = HEIGHT;
 					mapTileManager.tilesHeight = Math.ceil(HEIGHT * INV_SCALE);
+					// after tilesWidth and tilesHeight, which the light map measures itself by
 					if(lightMap) lightMap.fitView();
+					// makes its next main() load or drop tiles on every side, not just where the view scrolled
 					mapTileManager.refit = true;
 				}
 				// the level is only drawn while the game is running, draw it now if it is on show
@@ -610,6 +701,8 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 		/* Fits the game to the window: widens or narrows the view to the window's shape, scales it to fill
 		 * the window and centers it, leaving black bars where the shapes differ */
 		public function fitStage(e:Event = null):void{
+			// Works in this order: which way up, how tall the view is, how wide, then the scale and position.
+			// Safe to call at any time, it also runs when a view option is changed
 			if((MOBILE && !touch) || !stage) return;
 			// held upright, a touch screen gets the original 320 wide view with the buttons underneath
 			var tall:Boolean = touch && stage.stageHeight > stage.stageWidth;
@@ -629,6 +722,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			}
 			resizeView((!portrait && UserData.settings.wideView) ? widthFor(stage) : MIN_WIDTH, tallView, turned);
 			var full:Number = HEIGHT + (portrait ? PAD_HEIGHT : 0);
+			// scale by whichever of width and height runs out first
 			s = Math.min(stage.stageWidth / WIDTH, stage.stageHeight / full);
 			if(!(s > 0)) s = 2;
 			// whole number scales keep every pixel the same size
@@ -650,6 +744,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 				if(console) console.y = CONSOLE_Y;
 				// the bars above the console move together
 				if(playerHealthBar){
+					// 22 is the gap between the console and the top of the health bar, as in init()
 					var dy:Number = (CONSOLE_Y - 22) - playerHealthBar.y;
 					if(dy != 0){
 						var bars:Array = [playerHealthBar, minionHealthBar, playerXpBar, playerActionBar, enemyHealthBar];
@@ -674,6 +769,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			stick.graphics.lineStyle(2, 0xFFFFFF);
 			stick.graphics.beginFill(0x000000);
 			stick.graphics.drawCircle(0, 0, STICK_RADIUS);
+			// graphics are drawn around the middle of the joystick, so stick.mouseX, mouseY are from there too
 			stick.graphics.endFill();
 			// a mark for each way it can be pushed
 			stick.graphics.lineStyle(2, 0x999999);
@@ -695,6 +791,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			if(!stick || !stickKnob) return;
 			if(!mousePressed) stickHeld = false;
 			if(stickHeld && stick.parent){
+				// follow the finger, but keep the knob inside the ring
 				var vx:Number = stick.mouseX;
 				var vy:Number = stick.mouseY;
 				var len:Number = Math.sqrt(vx * vx + vy * vy);
@@ -719,6 +816,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 				var w:int = menuButton.width;
 				var h:int = menuButton.height;
 				if(portrait && parent){
+					// under the picture, at the same scale as it
 					if(!touchPad) touchPad = new Sprite();
 					if(touchPad.parent != parent) parent.addChild(touchPad);
 					touchPad.scaleX = touchPad.scaleY = scaleX;
@@ -727,6 +825,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 					// the joystick on the left, the buttons two by two on the right
 					if(!stick) createStick();
 					if(stick.parent != touchPad) touchPad.addChild(stick);
+					// two columns: j % 2 is the column, j >> 1 the row, with gaps of 8 and a margin of 10
 					list = [searchButton, menuButton, missileButton, disarmButton];
 					var top:int = Math.round(STICK_Y - (h * 2 + 8) * 0.5);
 					for(j = 0; j < list.length; j++){
@@ -737,6 +836,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 					}
 				} else {
 					list = [menuButton, disarmButton, searchButton];
+					// just above the menus, so that the menu button can be pressed while one is open
 					var at:int = (menuCarousel && menuCarousel.parent == this) ? getChildIndex(menuCarousel) + 1 : numChildren;
 					for(j = 0; j < list.length; j++){
 						b = list[j];
@@ -747,6 +847,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 					if(missileButton.parent != this) addChildAt(missileButton, at);
 					missileButton.x = 4;
 					missileButton.y = CONSOLE_Y - (h + 24);
+					// turned back to landscape: the joystick goes too
 					if(touchPad && touchPad.parent) touchPad.parent.removeChild(touchPad);
 				}
 			} catch(e:Error){
@@ -765,6 +866,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			smoothTree(this, smooth);
 		}
 		
+		/* Turns smoothing on or off for every Bitmap in d and its children */
 		private static function smoothTree(d:DisplayObject, smooth:Boolean):void{
 			if(d is Bitmap){
 				// the light map is one pixel per tile, drawn large - smoothing it would turn the game's
@@ -782,10 +884,20 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			if(UserData.settings.smoothScale) smoothTree(e.target as DisplayObject, true);
 		}
 		
-		/* The initialisation is quite long, so I'm breaking it up with some comment lines */
+		/* The initialisation is quite long, so I'm breaking it up with some comment lines
+		 *
+		 * Builds the screen for "state", from addedToStage() and again from every reset(). addChild() puts
+		 * each thing on top of the last, so the order is the drawing order from the back:
+		 *   level (renderer.canvas), editor, sleep screen, console, minimap, key icon, health, xp and action
+		 *   bars, confusion overlay, instructions and epilogue, transition fade, menus, on-screen buttons,
+		 *   debug text, focus prompt
+		 * A title screen has the banner in place of everything before the transition.
+		 *
+		 * Layers and bars are made again each time. The console, menus, minimap and focus prompt are kept */
 		private function init():void {
 			
 			// settings seed has priority over gameState
+			// Map.seed is one the player typed in, or 0
 			var randomSeed:uint = Map.seed ? Map.seed : uint(UserData.gameState.randomSeed);
 			
 			Map.random = new Rng(randomSeed);
@@ -798,6 +910,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 				
 				addChild(sleep);
 				
+				// setLevel(), further down, prints to the console
 				if(!console){
 					console = new Console();
 					console.y = CONSOLE_Y;
@@ -882,6 +995,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			
 			// menu init
 			
+			// menus are always laid out for a 240 tall view, placeVertical() moves the carousel to the middle
 			if(!menuCarousel){
 				menuCarousel = new MenuCarousel();
 				gameMenu = new GameMenu(WIDTH, MIN_HEIGHT - Console.HEIGHT, this);
@@ -903,6 +1017,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			addChild(menuCarousel);
 			
 			var j:int;
+			// the buttons are destroyed by reset() and made again here
 			if(MOBILE){
 				menuButton = new MenuButton();
 				addChild(menuButton);
@@ -921,11 +1036,13 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 				if(touch){
 					for(j = 0; j < buttons.length; j++) buttons[j].scaleX = buttons[j].scaleY = TOUCH_BUTTON_SCALE;
 				}
+				// nothing to search for or disarm on the title screen
 				if(!(state == GAME || state == MENU)){
 					disarmButton.visible = searchButton.visible = false;
 				}
 				layoutButtons();
 				CanvasCamera.INTERFACE_BORDER_SIDES = 16;
+				// the transition hides these while it fades and then shows them again
 				transition.buttons = buttons;
 				// ========================================== DEBUG
 				//gameMenu.addDebugOption();
@@ -941,6 +1058,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 				stage.addEventListener(Event.ACTIVATE, onFocus);
 			}
 			
+			// only now does everything it moves exist
 			placeVertical();
 			
 			// CREATE FIRST LEVEL =================================================================
@@ -969,6 +1087,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 				frameCount = 1;
 				deepestLevelReached = 1;
 				livesAvailable = new HiddenInt(UserData.settings.livesAvailable);
+				// the saved number already counts lives that were in hand, see UserData.saveSettings()
 				lives.value = 0;
 				
 				// LISTS
@@ -983,6 +1102,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 				portalHash = {};
 				
 				// load identified rune names from areas
+				// before the content, as making items and restoring the inventory uses the rune names
 				Item.runeNames = UserData.gameState.runeNames;
 				UserData.loadRuneNames();
 				
@@ -990,6 +1110,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 				Brain.voiceCount = Brain.VOICE_DELAY + random.range(Brain.VOICE_DELAY);
 				
 				// ALL CONTENT FOR THE RANDOM SEED GENERATED FROM THIS POINT FORWARD
+				// Map.random must be called in the same order for a seed to give the same dungeon
 				content = new Content();
 				Writing.createStoryCharCodes(Map.random);
 				Sleep.initDreams();
@@ -997,12 +1118,14 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 				// LEVEL SPECIFIC INIT
 				// This stuff that follows requires the bones of a level to initialise
 				
+				// where the player came from decides which portal of the level is the entrance
 				Player.previousLevel = UserData.gameState.player.previousLevel;
 				Player.previousPortalType = UserData.gameState.player.previousPortalType;
 				Player.previousMapType = UserData.gameState.player.previousMapType;
 				setLevel(UserData.gameState.player.currentLevel, UserData.gameState.player.currentMapType);
 				// init area visit notices
 				var levelName:String = Map.getName(map.level, map.type);
+				// names of the places seen so far. A name is shown during the fade on the first visit only
 				if(!UserData.gameState.visitedHash){
 					UserData.gameState.visitedHash = {};
 					UserData.gameState.visitedHash[levelName] = true;
@@ -1019,6 +1142,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			if(TEST_BED_INIT) initTestBed();
 			else if(ONLINE && !UserData.settings.playerConsumed){
 				if(state == GAME || state == MENU){
+					// open from black, by way of the instructions the first time
 					if(firstInstructions){
 						transition.init(initInstructions, null, "", true);
 					} else {
@@ -1038,7 +1162,11 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			
 		}
 		
-		/* Pedantically clear all memory and re-init the project */
+		/* Pedantically clear all memory and re-init the project
+		 *
+		 * Set "state" first: init() builds the screen for it. newGame false keeps the saved character, to
+		 * continue. Things that last across a reset (menus, console, transition, sleep) are only taken off
+		 * the stage, but player and map must be null for setLevel() to load from the save */
 		public function reset(newGame:Boolean = true):void{
 			stage.removeEventListener(MouseEvent.MOUSE_DOWN, mouseDown);
 			stage.removeEventListener(KeyboardEvent.KEY_DOWN, focusKeyDown);
@@ -1096,7 +1224,14 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 		/* Used to change to a new level in the dungeon
 		 *
 		 * This method tries to wipe all layers whilst leaving the gaming architecture in place
-		 */
+		 *
+		 * "type" is Map.MAIN_DUNGEON, ITEM_DUNGEON or AREA. For an area "level" is Map.OVERWORLD or
+		 * UNDERWORLD, -1 is the test bed. Set Player.previousLevel, previousMapType and previousPortalType
+		 * beforehand, they decide where the player comes in. Called by init() for the first level and by
+		 * Player in the dark middle of a transition.
+		 *
+		 * The order: save the old level, empty the lists, make the map, draw its background, then collision,
+		 * light, minimap, and last the characters. Each step uses the ones before it */
 		public function setLevel(level:int, type:int):void{
 			var enchantment:XML, effect:Effect;
 			
@@ -1112,6 +1247,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 				Player.previousPortalType = Portal.PORTAL;
 			}
 			
+			// no map means the first level of a session, there is nothing to save
 			if(map){
 				// left over content needs to be pulled back into the content manager to be found
 				// if the level is visited again
@@ -1119,6 +1255,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			
 				// capture gameState
 				UserData.saveSettings();
+				// saved as being in the new level, so a restored game begins at its entrance
 				UserData.saveGameState(level, type);
 				UserData.push();
 			}
@@ -1161,6 +1298,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			
 			Brain.voiceCount = Brain.VOICE_DELAY + random.range(Brain.VOICE_DELAY);
 			
+			// this generates the level
 			map = new Map(level, type);
 			
 			Brain.initMapGraph(map.bitmap, map.stairsDown);
@@ -1171,6 +1309,8 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			} else {
 				mapTileManager.newMap(map.width, map.height, map.layers);
 			}
+			// backBitmapData is only the back wall. blockBitmapData is that with the solid tiles on top, and is
+			// what gets drawn. The back wall alone is kept for where blocks are removed
 			renderer.backBitmapData = mapTileManager.layerToBitmapData(MapTileManager.BACKGROUND_LAYER);
 			if(type == Map.MAIN_DUNGEON && level <= Writing.story.length){
 				Writing.renderWritings();
@@ -1179,10 +1319,12 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			if(type != Map.AREA){
 				renderer.blockBitmapData = mapTileManager.layerToBitmapData(MapTileManager.BLOCK_LAYER, renderer.blockBitmapData);
 			} else {
+				// areas are painted pictures, their blocks are for collisions only
 				mapTileManager.setLayerUpdate(MapTileManager.BLOCK_LAYER, false);
 			}
 			
 			// modify the mapRect to conceal secrets
+			// both hold the same Rectangle, which Stone makes wider when a secret at the side is found
 			mapTileManager.mapRect = map.bitmap.adjustedMapRect;
 			renderer.camera.mapRect = map.bitmap.adjustedMapRect;
 			
@@ -1200,6 +1342,8 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 				lightMap.setLight(player, player.light);
 			}  
 			
+			// turns the map's tiles near the start into Entities. If the stairs are among them and the player
+			// is coming in that way, this is what sets "entrance"
 			mapTileManager.init(map.start.x, map.start.y);
 			
 			if(!miniMap){
@@ -1213,6 +1357,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 				miniMap.reveal();
 			}
 			
+			// the first level of a session: make the characters, and restore them if there is a save
 			if(!player){
 				var playerMc:MovieClip = new RogueMC();
 				var startX:Number = (map.start.x + 0.5) * SCALE;
@@ -1230,11 +1375,13 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 						// the character may have been reskinned, so we just force a reskin anyway to set stats
 						player.changeName(int(playerXML.@name));
 						if(UserData.gameState.player.health) player.health = UserData.gameState.player.health;
+						// adding nothing brings the bars up to date
 						player.applyHealth(0);
 						player.addXP(0);
 						levelNumGfx.gotoAndStop(player.level);
 						player.keyItem = UserData.gameState.player.keyItem;
 						for each(enchantment in playerXML.effect){
+							// an Effect attaches itself to its target, there is no need to keep hold of it
 							effect = new Effect(int(enchantment.@name), int(enchantment.@level), int(enchantment.@source), player, int(enchantment.@count), false, false);
 						}
 						gameMenu.inventoryList.loadFromObject(UserData.gameState.inventory);
@@ -1257,12 +1404,14 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 						game.console.print("welcome " + player.nameToString());
 					}
 					player.snapCamera();
+				// the player's soul was consumed: nobody to play as, the view follows the balrog
 				} else {
 					player.active = false;
 					minion = null;
 					game.console.print("");
 				}
 			} else {
+				// stand in the middle of the start tile with feet on its bottom edge
 				player.collider.x = -player.collider.width * 0.5 + (map.start.x + 0.5) * SCALE;
 				player.collider.y = -player.collider.height + (map.start.y + 1) * SCALE;
 				player.mapX = (player.collider.x + player.collider.width * 0.5) * INV_SCALE;
@@ -1288,6 +1437,8 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 				gameMenu.update();
 			}
 			
+			// Content made it along with the level. Its first main() moves it to where it should be, unless it
+			// is being chased and comes in by the stairs
 			if(balrog){
 				balrog.collider.x = -balrog.collider.width * 0.5 + (map.start.x + 0.5) * SCALE;
 				balrog.collider.y = -balrog.collider.height + (map.start.y + 1) * SCALE;
@@ -1332,6 +1483,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 						}
 					}
 					
+				// the underworld heals the undead
 				} else if(level == Map.UNDERWORLD){
 					if(player.undead) player.applyHealth(player.totalHealth);
 					if(minion && minion.undead) minion.applyHealth(minion.totalHealth);
@@ -1365,6 +1517,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			
 			// when chasing the balrog the player will enter the level after the balrog
 			// emphasising the nature of the chase
+			// enterLevel() walks a character out of the portal
 			if(
 				balrog &&
 				balrog.levelState == Balrog.ENTER_STAIRS_UP &&
@@ -1416,6 +1569,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			trackEvent("set level", mapNameStr);
 		}
 		
+		/* The other half of the removals at the start of reset() */
 		private function addListeners():void{
 			stage.addEventListener(Event.DEACTIVATE, onFocusLost);
 			stage.addEventListener(Event.ACTIVATE, onFocus);
@@ -1431,6 +1585,11 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 		// MAIN LOOP
 		// =================================================================================================
 		
+		/* Called once per frame, 30 times a second, for as long as the program runs.
+		 *
+		 * In the GAME state either a transition plays or the level moves on one step: collisions first, then
+		 * the player, the balrog and everything else, then sound, and drawing last of all. Other states only
+		 * keep their transition going. The menus are updated in every state, as they also read the hot keys */
 		private function main(e:Event):void {
 			
 			if(fpsText && fpsText.visible) fpsText.text = "fps:" + FPS.value;
@@ -1438,6 +1597,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			// a bitmap forgets its smoothing when it is given a new image, so go over them now and then
 			if(UserData.settings.smoothScale && (++smoothCount & 31) == 0) smoothTree(this, true);
 			
+			// by now (3 seconds) the window has settled
 			if(selfTest && ++selfTestCount == 90){
 				UserData.push(true);
 				FileManager.save("self test: view " + WIDTH + "x" + HEIGHT + ", stage " + stage.stageWidth + "x" + stage.stageHeight + ", display " + stage.displayState + ", standalone " + standAlone, "selftest.txt");
@@ -1449,6 +1609,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 					tourCount = 0;
 					tourLevels--;
 					trace("tour: leaving level " + map.level);
+					// the tour skips the walk through a door, so it has to do the work of Player.exitLevel()
 					if(player.collider.world) world.removeCollider(player.collider);
 					gameMenu.actionsOption.active = false;
 					gameMenu.inventoryOption.active = false;
@@ -1456,6 +1617,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 					Player.previousLevel = map.level;
 					Player.previousPortalType = Portal.STAIRS;
 					Player.previousMapType = Map.MAIN_DUNGEON;
+					// note: the type here should be Map.MAIN_DUNGEON, which is also 0
 					setLevel(map.level + 1, Portal.STAIRS);
 				}
 			}
@@ -1467,6 +1629,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			
 			if(state == GAME) {
 				
+				// dogmatic mode: hold the world still while the player stands idle with no key or swipe
 				var advance:Boolean = true;
 				if(dogmaticMode){
 					if(
@@ -1483,6 +1646,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 				else if(advance){
 					var collider:Collider;
 					var entity:Entity;
+					// lists are walked backwards so that splicing out a dead item does not skip the next one
 					var character:Character;
 					var effect:Effect;
 					
@@ -1491,6 +1655,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 					// unfortunately lightning has to be drawn on the fly - so we clear it here
 					renderer.lightningShape.graphics.clear();
 					
+					// moves everything with a collider
 					world.main();
 					
 					// update chaos walls
@@ -1518,6 +1683,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 							sleep.main();
 							if(player.quickenQueued) player.setAsleep(false);
 						}
+						// the player has started to leave the level, skip the rest of this frame
 						if(transition.active) return;
 					}
 					
@@ -1529,6 +1695,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 					for(i = items.length - 1; i > -1; i--){
 						entity = items[i];
 						if(entity.active){
+							// things that never do anything by themselves leave callMain false to save time
 							if(entity.callMain) entity.main();
 						} else {
 							items.splice(i, 1);
@@ -1607,6 +1774,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			} else if(state == INSTRUCTIONS){
 				if(transition.active) transition.main();
 				
+			// the fade on closing the instructions has to finish though the menu is open again
 			} else if(state == MENU){
 				if(transition.active && transition.forceComplete) transition.main();
 				
@@ -1619,6 +1787,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 				
 			}
 			
+			// a menu item may have changed the state or the level by the time this returns
 			menuCarousel.currentMenu.main();
 			
 			mouseVx = mouseX - lastMouseX;
@@ -1641,7 +1810,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			
 		}
 		
-		/* Pause the game and make the inventory screen visible */
+		/* Pause the game and make the inventory screen visible, or if paused go back to the game */
 		public function pauseGame():void{
 			if(state == GAME){
 				state = MENU;
@@ -1675,6 +1844,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 		
 		/* Play a sound at a volume based on the distance to the player */
 		public function createDistSound(mapX:int, mapY:int, name:String, names:Array = null, volume:Number = 1):void{
+			// mapX and mapY are in tiles. "names" is a list to pick from, "name" then identifies the group
 			var dist:Number = Math.abs(player.mapX - mapX) * SOUND_HORIZ_DIST_MULTIPLIER + Math.abs(player.mapY - mapY);
 			if(dist < SOUND_DIST_MAX){
 				if(names) soundQueue.addRandom(name, names, (SOUND_DIST_MAX - dist) * INV_SOUND_DIST_MAX * volume);
@@ -1682,7 +1852,9 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			}
 		}
 		
-		/* Switches to the appropriate music */
+		/* Switches to the appropriate music for the state, or the level the player is in. Call it after any
+		 * change of state, it does nothing when the right track is already playing. Tracks other than the
+		 * intro start from where they were last left (SoundManager.musicTimes) */
 		public function changeMusic():void{
 			var start:int;
 			var name:String;
@@ -1710,6 +1882,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 							if(map.level == Map.OVERWORLD){
 								start = int(SoundManager.musicTimes[name]);
 							} else if(map.level == Map.UNDERWORLD){
+								// the underworld has two tracks playing together, the first begins from half way
 								start = (SoundManager.sounds["underworldMusic1"] as Sound).length * 0.5;
 								if(SoundManager.music && !SoundManager.soundLoops["underworldMusic2"]) SoundManager.fadeLoopSound("underworldMusic2");
 							}
@@ -1726,7 +1899,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			}
 		}
 		
-		/* A cheat for adding lives */
+		/* A cheat for adding lives, for entering the konami code. The panel's lives are clips named _1 to _3 */
 		private function addLife():void{
 			if(livesAvailable.value <= 0){
 				console.print("3 is your limit cheater");
@@ -1783,6 +1956,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 			state = INSTRUCTIONS;
 			
 			// generate splash
+			// the picture has places marked by the clips "combat", "collect" and "exit", with text beside each
 			var mc:MovieClip = new InstructionsMC();
 			var combatText:TextBox = new TextBox(215, 62, 0x0, 0x0);
 			combatText.alignVert = "center";
@@ -1827,6 +2001,7 @@ if(CLEAR_SAVE) UserData.gameState.dead = true;
 instructions = mc;
 			instructionsHolder.addChild(instructions);
 			
+			// alpha, as the transition is in charge of "visible" for these buttons
 			if(missileButton) missileButton.alpha = 0;
 			if(searchButton) searchButton.alpha = 0;
 			if(disarmButton) disarmButton.alpha = 0;
@@ -1834,6 +2009,8 @@ instructions = mc;
 			changeMusic();
 		}
 		
+		/* Makes the "click to play" screen shown while the game does not have focus. Made again when the banner
+		 * and wording should change: once the player has been consumed, or has finished the game */
 		public function createFocusPrompt():void{
 			focusPrompt = new Sprite();
 			focusPrompt.addChild(getTitleGfx());
@@ -1855,6 +2032,8 @@ clickToPlayText.text = (MOBILE ? "tap" : "click") + " to play";
 			}
 		}
 		
+		/* The title banner on black, for the title screen and the focus prompt. The banner must stay the
+		 * first child, resizeView() centers it. The black reaches as far as the view can ever grow */
 		public function getTitleGfx():Sprite{
 			var sprite:Sprite = new Sprite();
 			sprite.graphics.beginFill(0x0);
@@ -1874,6 +2053,8 @@ clickToPlayText.text = (MOBILE ? "tap" : "click") + " to play";
 			return sprite;
 		}
 		
+		/* Shows the ending that fits what the player brought home. Called in the dark middle of the
+		 * transition after leaving by the portal home */
 		public function epilogueInit():void{
 			state = EPILOGUE;
 			var type:int;
@@ -1899,6 +2080,8 @@ clickToPlayText.text = (MOBILE ? "tap" : "click") + " to play";
 			changeMusic();
 		}
 		
+		/* Takes away the interface and the normal menu when the player's soul has been consumed. Called when it
+		 * happens, and by setLevel() in every later session until the save is reset */
 		public function consumedPlayerInit():void{
 			playerHealthBar.visible = false;
 			minionHealthBar.visible = false;
@@ -1913,6 +2096,8 @@ clickToPlayText.text = (MOBILE ? "tap" : "click") + " to play";
 			menuCarousel.setCurrentMenu(playerConsumedMenu);
 		}
 		
+		/* Fades out the instructions and goes back to what was there before. After the first time they are
+		 * shown, the fade also gives the name of the level */
 		private function clearInstructions():void{
 			var levelName:String = "";
 			if(firstInstructions){
@@ -1931,9 +2116,11 @@ clickToPlayText.text = (MOBILE ? "tap" : "click") + " to play";
 				if(missileButton) missileButton.alpha = 1;
 				if(searchButton) searchButton.alpha = 1;
 				if(disarmButton) disarmButton.alpha = 1;
+			// the last argument makes main() run the transition to its end in the MENU state
 			}, null, levelName, false, instructionsPreviousState == MENU);
 		}
 		
+		/* A press of the mouse or a finger. Starts a swipe, see getMouseSwipe() */
 		private function mouseDown(e:MouseEvent = null):void{
 			// ignore the first click returning to the game
 			//if(!MOBILE){
@@ -1956,8 +2143,10 @@ clickToPlayText.text = (MOBILE ? "tap" : "click") + " to play";
 			if(portrait && stick && stick.parent && touchPad && touchPad.parent){
 				var sx:Number = stick.mouseX;
 				var sy:Number = stick.mouseY;
+				// 10 pixels of slack around the ring
 				if(sx * sx + sy * sy <= (STICK_RADIUS + 10) * (STICK_RADIUS + 10)){
 					stickHeld = true;
+					// so that a touch off to one side counts as a push that way at once
 					mouseDownX = mouseX - sx;
 					mouseDownY = mouseY - sy;
 				}
@@ -1977,6 +2166,11 @@ clickToPlayText.text = (MOBILE ? "tap" : "click") + " to play";
 				//UIManager.mousePressedCallback = null;
 			//}
 		}
+		/* The direction the held mouse or finger is from where it was pressed, as Collider direction flags, or 0
+		 * within 5 pixels. It keeps giving the direction for as long as it is held, so holding a swipe acts
+		 * like holding a key. Only makes sense while mousePressed.
+		 *
+		 * diagonals allows two flags at once (for the player), menus use four directions only */
 		public function getMouseSwipe(diagonals:Boolean = false):int{
 			var vx:Number = mouseX - mouseDownX;
 			var vy:Number = mouseY - mouseDownY;
@@ -1985,6 +2179,8 @@ clickToPlayText.text = (MOBILE ? "tap" : "click") + " to play";
 				if(diagonals){
 					var r:Number = Math.atan2(vy, vx);
 					// get one of 8 segments (we use 32 to get small corners)
+					// n runs clockwise on screen from the left: 8 is up, 16 right, 24 down. Straight directions get 6
+					// of the 32 parts each and the corners 2, so that a corner has to be meant
 					var n:int = (int)((r + Math.PI) * MOUSE_SWIPE_SEGMENT);
 					if(n >= 29 || n <= 2){
 						mouseSwipeSent = Collider.LEFT;
@@ -2024,12 +2220,15 @@ clickToPlayText.text = (MOBILE ? "tap" : "click") + " to play";
 			return 0;
 		}
 		
+		/* Shows the pointer again, and moves the joystick between frames */
 		private function mouseMove(e:MouseEvent):void{
 			if(hideMouseFrames >= HIDE_MOUSE_FRAMES) Mouse.show();
 			hideMouseFrames = 0;
 			if(stickHeld) updateStick();
 		}
 		
+		/* The menu key or button was pressed: opens or closes the menu, or moves on from a splash screen. The
+		 * epilogue reads the menu key for itself */
 		public function menuToggle():void{
 			if(state == INSTRUCTIONS){
 				clearInstructions();
@@ -2044,6 +2243,8 @@ clickToPlayText.text = (MOBILE ? "tap" : "click") + " to play";
 			}
 		}
 		
+		/* Handles the menu key, and backspace to turn on the debug menu. Movement and hot keys are read each
+		 * frame by PlayerBrain and Menu instead */
 		private function keyPressed(e:KeyboardEvent):void{
 			mouseSwipeSent = 0;
 			if(Key.lockOut) return;
@@ -2091,6 +2292,7 @@ clickToPlayText.text = (MOBILE ? "tap" : "click") + " to play";
 			if(state == UNFOCUSED) return;
 			focusPreviousState = state;
 			state = UNFOCUSED;
+			// the release of a held key would go to another window
 			Key.clearKeys();
 			addChild(focusPrompt);
 			changeMusic();
@@ -2109,7 +2311,9 @@ clickToPlayText.text = (MOBILE ? "tap" : "click") + " to play";
 			changeMusic();
 		}
 		
-		/* Sends information to the Google Analytics tracking widget on the home page of redrogue.net */
+		/* Sends information to the Google Analytics tracking widget on the home page of redrogue.net
+		 *
+		 * Only does so in a web page that allows scripts, elsewhere it is just a trace */
 		public function trackEvent(action:String, label:String = ""):void{
 			var seconds:int = frameCount / 30;
 			var params:Array = ["_trackEvent", "game_events_alpha", action, label, seconds];
@@ -2119,6 +2323,7 @@ clickToPlayText.text = (MOBILE ? "tap" : "click") + " to play";
 			trace(params);
 		}
 		
+		/* VERSION_NUM with a dot before the last digit: 1.1 gives "1.1.0" */
 		public static function versionToString():String{
 			var str:String = "" + VERSION_NUM;
 			if(str.length < 4) str += "0";

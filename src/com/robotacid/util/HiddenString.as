@@ -5,6 +5,8 @@
 	*
 	* uses crummilicious XOR encryption :D
 	*
+	* Works like HiddenInt, with one random number for all characters. Not used by the game.
+	*
 	* @author Aaron Steed
 	*/
 	public class HiddenString {
@@ -18,6 +20,8 @@
 
 		public function set value(new_value:String):void {
 			_value = "";
+			// r can have more bits than a character. fromCharCode() drops the extra ones here and in the getter,
+			// so the original still comes back
 			r = Math.random() * 1000000;
 			for(var i:int = 0; i < new_value.length; i++) {
 				_value += String.fromCharCode(new_value.charCodeAt(i) ^ r);

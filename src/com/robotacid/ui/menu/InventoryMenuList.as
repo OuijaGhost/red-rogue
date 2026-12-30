@@ -10,6 +10,20 @@
 	 * A special MenuList just for the inventory, because managing the items is quite complicated
 	 * and makes quite mess on its own without having all the other game options farting around it
 	 *
+	 * This is not only a view: there is no other list of what the player and minion carry. Every item is
+	 * an option (MenuOptionStack) with the Item in its userData. Weapons and armour have a second option
+	 * in the enchantable lists, which are where a rune is taken to when enchanting.
+	 *
+	 * Staying in step with the game:
+	 *   Item.collect() by the player or minion calls addItem().
+	 *   Dropping, eating, throwing, enchanting away and so on must call removeItem().
+	 *   Anything that changes an item's name or description calls updateItem(). Player and Minion do this
+	 *   in equip() and unequip(), because the name shows who wears it.
+	 *
+	 * The action lists (equip, drop, eat...) are shared by all items of a type. GameMenu.changeSelection()
+	 * sets their labels and active flags for the item the selection is on, and
+	 * GameMenu.executeSelection() performs them on the item selected in the previous list.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class InventoryMenuList extends MenuList{
@@ -17,19 +31,22 @@
 		public var game:Game;
 		public var menu:Menu;
 		
-		public var autoSort:Boolean;
+		public var autoSort:Boolean; // sort weapons and armour whenever an item is added
 		
+		// the items, an option for each
 		public var weaponsList:MenuList;
 		public var armourList:MenuList;
 		public var runesList:MenuList;
 		public var heartsList:MenuList;
 		
+		// what can be done with an item, one list per type
 		public var weaponActionList:MenuList;
 		public var armourActionList:MenuList;
 		public var runeActionList:MenuList;
 		public var heartActionList:MenuList;
 		public var enchantmentList:EnchantmentList;
 		
+		// second set of options for weapons and armour, reached through a rune
 		public var enchantableList:MenuList;
 		public var enchantableWeaponsList:MenuList;
 		public var enchantableArmourList:MenuList;
@@ -55,12 +72,16 @@
 		public var enchantableWeaponsOption:MenuOption;
 		public var enchantableArmourOption:MenuOption;
 		
+		// Item -> its option in the item lists / in the enchantable lists. Weak keys, so that these do not
+		// keep items in memory. The entry is null once an item has been removed
 		public var itemToOption:Dictionary;
 		public var enchantableToOption:Dictionary;
 		
+		// states of the equip options. The state is what the option will do, not how things are
 		public static const EQUIP:int = 0;
 		public static const UNEQUIP:int = 1;
 		
+		// back three lists and forward one: from an action to the list of item types
 		public static const SELECTION_STEP:int = 3;
 		
 		public function InventoryMenuList(menu:Menu, game:Game) {
@@ -96,6 +117,7 @@
 			runesOption.help = "The list of runes that can be used on yourself, the minion, monsters and your equipment.";
 			heartsOption = new MenuOption("hearts", heartsList, false);
 			heartsOption.help = "The list of hearts you and the minion can eat to regain health.";
+			// GameMenu makes onOffList before this object for this reason, it is filled later
 			autoSortOption = new MenuOption("auto-sort", (menu as GameMenu).onOffList);
 			autoSortOption.selectionStep = 1;
 			autoSortOption.recordable = false;
@@ -200,7 +222,11 @@
 			enchantOption.active = false;
 		}
 		
-		/* Adds a new menu item and selects that item on the MenuList */
+		/* Adds a new menu item and selects that item on the MenuList
+		 *
+		 * Returns the item that is now in the inventory. For a rune or heart that joined a stack this is the
+		 * one already there, and the item passed in should be dropped. visited true stops the menu
+		 * from glowing to announce it. Item.collect() is the way to call this from the game */
 		public function addItem(item:Item, visited:Boolean = false):Item{
 			var enchantableOption:MenuOptionStack, itemOption:MenuOptionStack, usageOptions:MenuList, i:int, context:String;
 			
@@ -272,6 +298,7 @@
 			// equipment needs to be targetable by runes and so gets added to the equipment list
 			if(item.type == Item.ARMOUR || item.type == Item.WEAPON){
 				enchantableOption = new MenuOptionStack(item.toString());
+				// one list deeper than the actions, ends up in the list of runes, or at the trunk if none are left
 				enchantableOption.selectionStep = 4;
 				enchantableOption.userData = item;
 				enchantableOption.help = item.getHelpText() + "\npress right to enchant this item";
@@ -301,7 +328,12 @@
 			return item;
 		}
 		
-		/* Removes an item from the menu tree. Used for dropping */
+		/* Removes an item from the menu tree. Used for dropping, eating, throwing, enchanting and whatever
+		 * else takes an item away
+		 *
+		 * Returns the item removed. When there is a stack this is a new copy, as the Item passed in has to
+		 * stay to represent the rest, so use the return value from here on. The item must be in the
+		 * inventory. It should be unequipped beforehand, this does not touch the wearer */
 		public function removeItem(item:Item):Item{
 			var option:MenuOptionStack = itemToOption[item];
 			
@@ -391,7 +423,7 @@
 			menu.update();
 		}
 		
-		/* Return the first matching item */
+		/* Return the first matching item, or null if none is carried. type is an Item type, name an id within it */
 		public function getItem(name:int, type:int):Item{
 			var i:int, item:Item, list:MenuList;
 			if(type == Item.ARMOUR) list = armourList;
@@ -453,6 +485,7 @@
 			menu.update();
 		}
 		
+		/* Best first */
 		private function weaponSortCallback(a:MenuOption, b:MenuOption):Number{
 			var aValue:Number = getWeaponValue(a.userData as Item);
 			var bValue:Number = getWeaponValue(b.userData as Item);
@@ -461,10 +494,12 @@
 			return 0;
 		}
 		
+		/* Rates a weapon for sorting. A higher number is better */
 		private function getWeaponValue(item:Item):Number{
 			return item.damage + item.attack * 10 + item.knockback / Character.KNOCKBACK_DIST + item.stun + item.butcher + item.leech;
 		}
 		
+		/* Best first */
 		private function armourSortCallback(a:MenuOption, b:MenuOption):Number{
 			var aValue:Number = getArmourValue(a.userData as Item);
 			var bValue:Number = getArmourValue(b.userData as Item);
@@ -473,6 +508,7 @@
 			return 0;
 		}
 		
+		/* Rates armour for sorting. A higher number is better */
 		private function getArmourValue(item:Item):Number{
 			return item.defence * 10 + item.endurance + item.thorns;
 		}
@@ -524,7 +560,8 @@
 			return str;
 		}
 		
-		/* Create an object for the SharedObject to save inventory data */
+		/* Create an object for the SharedObject to save inventory data. Each item becomes an XML, a stack is
+		 * written out as that many separate items. Who has it equipped is part of the item's XML */
 		public function saveToObject():Object{
 			var obj:Object = {
 				weapons:[],
@@ -564,7 +601,8 @@
 			return obj;
 		}
 		
-		/* Load the items from the save object */
+		/* Load the items from the save object and equip those that were worn. The player, and the minion if there
+		 * is one, must exist already, since wearers are recognised by name */
 		public function loadFromObject(obj:Object):void{
 			var items:Array = [obj.weapons, obj.armour, obj.runes, obj.hearts];
 			var i:int, j:int, itemList:Array, item:Item, xml:XML;
@@ -577,6 +615,7 @@
 				itemList = items[i];
 				for(j = 0; j < itemList.length; j++){
 					xml = itemList[j];
+					// the option is made by Item.collect(), equip() below then updates its name
 					item = addItemFromXML(xml);
 					userName = xml.@user;
 					if(int(xml.@location) == Item.EQUIPPED){

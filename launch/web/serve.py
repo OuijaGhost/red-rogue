@@ -38,6 +38,7 @@ def main():
         # which address it would use
         try:
             probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            # 192.0.2.1 is an address set aside for documentation, so it belongs to nobody
             probe.connect(("192.0.2.1", 9))
             print("On a phone on the same network: http://%s:%d/" % (probe.getsockname()[0], port))
             probe.close()

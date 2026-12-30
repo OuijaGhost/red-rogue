@@ -4,28 +4,36 @@ package com.robotacid.ui.menu {
 	import com.robotacid.engine.Item;
 	/**
 	 * A debugging tool to create any concievable item from the menu.
-	 * 
+	 *
 	 * Recursive lists for enchanting an item would be required somehow
-	 * 
+	 *
+	 * The lists are walked in the order type > name > level > create / enchant / holy state. "enchant"
+	 * leads through the rune names and levels back to the same finaliseItemList, so any number of
+	 * enchantments can be added. The item is built up as XML on the way (itemXML), and as the choices are
+	 * read from the selection of each list, their order must match the ids in Item and Character.
+	 *
+	 * GameMenu.changeSelection() calls update() on every move whilst active is true.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class GiveItemMenuList extends MenuList {
 		
 		public var game:Game;
 		public var menu:Menu;
-		public var itemXML:XML;
+		public var itemXML:XML; // the item being built, null at the root of this tree
 		public var targetXMLNode:XML;
 		public var item:Item;
-		public var active:Boolean;
+		public var active:Boolean; // set by GameMenu whilst the selection is inside this tree
 		
-		private var enchanting:Boolean;
+		private var enchanting:Boolean; // "enchant" was taken and its effect has yet to be added to itemXML
 		
-		public var nameLists:Vector.<MenuList>;
+		public var nameLists:Vector.<MenuList>; // indexed by Item type: WEAPON, ARMOUR, RUNE, HEART
 		public var itemLevelList:MenuList;
 		public var raceList:MenuList;
 		public var enchantmentList:MenuList;
 		public var enchantmentNameList:MenuList;
 		public var enchantmentLevelList:MenuList;
+		// last list of the walk: with enchantments for weapons and armour, only "create" for runes and hearts
 		public var finaliseItemList:MenuList;
 		public var createList:MenuList;
 		
@@ -95,8 +103,11 @@ package com.robotacid.ui.menu {
 			finaliseItemList.options.push(enchantOption);
 			finaliseItemList.options.push(new MenuOption("holy state", holyStateList));
 			
+			// the same option is in both lists, GameMenu does not need to know which one it came from
 			createList.options.push(createOption);
 			
+			// inactive because the highlighted line is itself the choice. In the order of Item.NO_CURSE,
+			// CURSE_HIDDEN, CURSE_REVEALED, BLESSED
 			holyStateList.options = Vector.<MenuOption>([
 				new MenuOption("none", null, false),
 				new MenuOption("hidden curse", null, false),
@@ -105,6 +116,8 @@ package com.robotacid.ui.menu {
 			]);
 		}
 		
+		/* Points the shared lists at the right next list for the path taken, and updates itemXML on arrival
+		 * at a list where the choices are complete */
 		public function update():void{
 			var option:MenuOption = menu.currentMenuList.options[menu.selection];
 			var previousMenuListOption:MenuOption = menu.previousMenuList.options[menu.previousMenuList.selection];
@@ -144,6 +157,7 @@ package com.robotacid.ui.menu {
 			} else if(menu.currentMenuList == finaliseItemList){
 				if(!itemXML) itemXML = createItemXML();
 				else if(enchanting){
+					// arrived by way of a rune and its level, not by stepping back
 					if(menu.previousMenuList == itemLevelList){
 						enchantItemXML(itemXML);
 					}
@@ -152,6 +166,7 @@ package com.robotacid.ui.menu {
 			}
 		}
 		
+		/* Makes the item and puts it in the player's inventory. Called by GameMenu.executeSelection() */
 		public function createItem():void{
 			if(int(itemXML.@type) == Item.ARMOUR || int(itemXML.@type) == Item.WEAPON){
 				itemXML.@holyState = holyStateList.selection;
@@ -161,6 +176,7 @@ package com.robotacid.ui.menu {
 			active = false;
 		}
 		
+		/* Reads the item from the selections. This list's own selection is the Item type */
 		public function createItemXML():XML{
 			var xml:XML =<item />;
 			xml.@type = selection;
@@ -169,6 +185,7 @@ package com.robotacid.ui.menu {
 			return xml;
 		}
 		
+		/* Adds the chosen rune and level as an effect. itemLevelList now holds the level of the enchantment */
 		public function enchantItemXML(itemXML:XML):void{
 			var effectXML:XML = <effect />;
 			effectXML.@name = nameLists[Item.RUNE].selection;

@@ -18,24 +18,41 @@
 	/**
 	 * A gateway for Characters to enter or exit the level
 	 *
+	 * Covers the stairs as well as magic portals. A Portal knows where it leads (targetLevel, targetType)
+	 * but does not change the level itself. The player leaves like this:
+	 *
+	 * - Player.main() finds a Portal it overlaps and keeps it as portalContact
+	 * - pressing down opens a dialog, on yes the player walks into the portal in the EXITING state
+	 * - at the end of the walk Player.main() starts a transition that calls Game.setLevel() with the
+	 *   target, or Game.epilogueInit() for an ENDING portal
+	 * - while the new level is built, the portal that leads back to the old level is stored in
+	 *   Game.entrance (see Map.isPortalToPreviousLevel()) and the characters walk out of it
+	 *
+	 * Stairs are created from map ids by MapTileConverter, portals left on a level earlier are rebuilt from
+	 * XML by Content, and new ones are opened during play by createPortal(). Awake portals are in
+	 * Game.portals, not in Game.entities. Game.portalHash finds a magic portal by its destination
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class Portal extends Entity{
 		
 		public var state:int;
 		public var type:int;
-		public var seen:Boolean;
-		public var targetLevel:int;
-		public var targetType:int;
-		public var playerPortal:Boolean;
-		public var hashKey:String;
+		public var seen:Boolean; // already marked on the minimap
+		public var targetLevel:int; // dungeon level, or Map.OVERWORLD / Map.UNDERWORLD for an AREA
+		public var targetType:int; // Map.MAIN_DUNGEON, Map.ITEM_DUNGEON or Map.AREA
+		public var playerPortal:Boolean; // the player may leave through this portal
+		public var hashKey:String; // key in Game.portalHash, the same for all portals of one type and destination
 		
-		public var rect:Rectangle;
+		public var rect:Rectangle; // area in pixels that counts as standing in the portal, one tile
 		
-		private var count:int;
+		private var count:int; // frames left of the opening or closing animation
+		// copy of the block layer under the portal, put back when it closes. Only set by createPortal()
 		private var backgroundBuffer:BitmapData;
 		
 		private var minimapFX:MinimapFX;
+		// for MONSTER and MINION portals: what comes out, frames until the next, how many are left, and the
+		// one currently walking out
 		private var cloneTemplate:XML;
 		private var cloneEntryCount:int;
 		private var cloneTotal:int;
@@ -47,18 +64,20 @@
 		public static const CLOSING:int = 2;
 		
 		// types
-		public static const STAIRS:int = 0;
-		public static const PORTAL:int = 1;
-		public static const MONSTER:int = 2;
-		public static const ENDING:int = 3;
-		public static const MINION:int = 4;
+		public static const STAIRS:int = 0; // permanent, up or down one level
+		public static const PORTAL:int = 1; // made by a portal rune, an altar or a sacrifice
+		public static const MONSTER:int = 2; // lets out copies of a monster, then closes
+		public static const ENDING:int = 3; // the way home at the end of the game
+		public static const MINION:int = 4; // lets out MinionClones, then closes
 		
-		public static const OPEN_CLOSE_DELAY:int = 8;
+		public static const OPEN_CLOSE_DELAY:int = 8; // frames
 		public static const SCALE_STEP:Number = 1.0 / OPEN_CLOSE_DELAY;
-		public static const GFX_STEP:Number = (SCALE * 0.5) / OPEN_CLOSE_DELAY;
+		public static const GFX_STEP:Number = (SCALE * 0.5) / OPEN_CLOSE_DELAY; // moves the gfx while it is scaled, to keep it centered on the tile
 		public static const CLONE_ENTRY_DELAY:int = 8;
-		public static const UNDEAD_HEAL_RATE:Number = 0.05;
+		public static const UNDEAD_HEAL_RATE:Number = 0.05; // fraction of total health per frame
 		
+		/* Pass active = false for a portal that is put in the map to be woken up by MapTileConverter. The caller
+		 * has to set mapX, mapY and mapZ */
 		public function Portal(gfx:DisplayObject, rect:Rectangle, type:int, targetLevel:int, targetType:int, state:int = OPEN, active:Boolean = true){
 			super(gfx, false, false);
 			this.type = type;
@@ -81,6 +100,8 @@
 			if(active) game.portals.push(this);
 		}
 		
+		/* Runs the opening and closing animations, sends out clones, and in a portal to the underworld heals the
+		 * undead and brings back a lost minion */
 		override public function main():void {
 			var eraseRect:Rectangle;
 			if(state == OPENING){
@@ -90,6 +111,7 @@
 					gfx.scaleY += SCALE_STEP;
 					gfx.x -= GFX_STEP;
 					gfx.y -= GFX_STEP;
+					// blockBitmapData is drawn over the portals, so a hole has to be cut for the portal to show
 					// erase the background
 					eraseRect = new Rectangle((mapX + 0.5) * SCALE - count, (mapY + 0.5) * SCALE - count, count * 2, count * 2);
 					renderer.blockBitmapData.fillRect(eraseRect, 0x0);
@@ -109,6 +131,7 @@
 				// shit out clones
 				if(type == MONSTER || type == MINION){
 					if(cloneEntryCount) cloneEntryCount--;
+					// one at a time: wait until the last clone has finished walking out
 					else{
 						if(clone){
 							if(clone.state != Character.ENTERING) clone = null;
@@ -120,6 +143,7 @@
 								} else if(type == MONSTER){
 									clone = Content.XMLToEntity(mapX, mapY, cloneTemplate);
 									Brain.monsterCharacters.push(clone);
+									// one more thing to deal with before the level counts as cleared
 									if(game.map.completionCount){
 										game.map.completionCount++;
 										game.map.completionTotal++;
@@ -163,6 +187,7 @@
 						}
 					}
 					// resurrect the minion if dead
+					// minionConsumed is set when the minion is gone for good
 					if(!game.minion && !UserData.settings.minionConsumed){
 						UserData.initMinion();
 						var mc:MovieClip = new SkeletonMC();
@@ -182,6 +207,7 @@
 					gfx.scaleY -= SCALE_STEP;
 					gfx.x += GFX_STEP;
 					gfx.y += GFX_STEP;
+					// put the wall back, then cut the shrinking hole out of it again
 					// paint and erase
 					if(backgroundBuffer){
 						renderer.blockBitmapData.copyPixels(backgroundBuffer, backgroundBuffer.rect, new Point(mapX * SCALE, mapY * SCALE));
@@ -194,6 +220,7 @@
 						renderer.blockBitmapData.copyPixels(backgroundBuffer, backgroundBuffer.rect, new Point(mapX * SCALE, mapY * SCALE));
 					}
 					active = false;
+					// a newer portal to the same place may have taken over the key
 					if(game.portalHash[hashKey] == this){
 						delete game.portalHash[hashKey];
 					}
@@ -201,6 +228,8 @@
 			}
 		}
 		
+		/* Starts the closing animation, main() deactivates the portal at the end of it. It is taken out of the
+		 * map straight away so that it is not saved with the level */
 		public function close():void{
 			game.mapTileManager.removeTile(this, mapX, mapY, mapZ);
 			if(minimapFX) minimapFX.active = false;
@@ -238,6 +267,7 @@
 		}
 		
 		/* Covers the bottom edge of a portal to make it neater in outside areas */
+		/* level is Map.OVERWORLD or Map.UNDERWORLD. Requires mapX and mapY to be set */
 		public function maskPortalBase(level:int):void{
 			var blackOut:Shape = new Shape();
 			var bitmap:Bitmap;
@@ -249,7 +279,10 @@
 			(gfx as MovieClip).addChild(blackOut);
 		}
 		
-		/* Creates the type of monster that will pour out of the portal */
+		/* Creates the type of monster that will pour out of the portal
+		 *
+		 * Must be called on every MONSTER and MINION portal, without it nothing comes out and it closes at once.
+		 * Leave out xml for a MINION portal, it always creates skeletons. The xml given is modified */
 		public function setCloneTemplate(xml:XML = null):void{
 			if(xml){
 				cloneTemplate = xml;
@@ -257,15 +290,18 @@
 				// strip the monster of items - this is not an item farm
 				delete cloneTemplate.item;
 			}
+			// deeper zones let more out
 			cloneTotal = 1 + game.map.zone;
 			cloneEntryCount = CLONE_ENTRY_DELAY;
 		}
 		
+		/* Scrolled out of the window: leave the active list and go back to the map */
 		override public function remove():void {
 			game.portals.splice(game.portals.indexOf(this), 1);
 			super.remove();
 		}
 		
+		/* What Content saves to rebuild the portal when the level is visited again */
 		override public function toXML():XML {
 			return <portal type={type} targetLevel={targetLevel} targetType={targetType} />;
 		}
@@ -275,7 +311,11 @@
 			return <portal type={PORTAL} targetLevel={Player.previousLevel} targetType={Player.previousMapType} />;
 		}
 		
-		/* Generates a portal within a level - only one portal between each area is allowed in the game */
+		/* Generates a portal within a level - only one portal between each area is allowed in the game
+		 *
+		 * mapX and mapY are the tile wanted, it may be moved to reach a floor or to clear the stairs.
+		 * targetLevel and targetType are the destination, fromLevel and fromType only pick the arrow shown.
+		 * MONSTER and MINION portals need no destination, but call setCloneTemplate() on the result */
 		public static function createPortal(type:int, mapX:int, mapY:int, targetLevel:int = 0, targetType:int = 0, fromLevel:int = 0, fromType:int = 0):Portal{
 			var i:int, portal:Portal;
 			// check that the portal is on a surface - if not cast downwards and put it on one
@@ -301,6 +341,8 @@
 			var rect:Rectangle = new Rectangle(mapX * SCALE, mapY * SCALE, SCALE, SCALE);
 			var mc:MovieClip = getPortalGfx(type, mapX, mapY, targetLevel, targetType, fromLevel, fromType);
 			portal = new Portal(mc, rect, type, targetLevel, targetType, OPENING);
+			// note: the portal is only in Game.portals, not in the active map of the MapTileManager, unless it
+			// is sent to the map below
 			portal.mapX = mapX;
 			portal.mapY = mapY;
 			portal.mapZ = Map.ENTITIES;
@@ -308,6 +350,7 @@
 			portal.backgroundBuffer.copyPixels(renderer.blockBitmapData, rect, new Point);
 			
 			// the portal may have been generated outside of the mapRenderer zone
+			// remove() puts it to sleep in the map, where it will open when the player gets near
 			if(!game.mapTileManager.intersects(portal.rect)){
 				portal.remove();
 			}
@@ -323,6 +366,7 @@
 				game.portalHash[portal.hashKey] = portal;
 			}
 			
+			// the areas hold a single portal, which must lead back to the last level that opened one to them
 			// retarget overworld or underworld portals
 			if(targetType == Map.AREA){
 				if(targetLevel == Map.OVERWORLD){
@@ -335,6 +379,8 @@
 			return portal;
 		}
 		
+		/* Creates the portal graphic, showing a picture of the destination (dest) and an arrow (dir).
+		 * from is the level that the portal stands on */
 		public static function getPortalGfx(type:int, mapX:int, mapY:int, targetLevel:int, targetType:int, fromLevel:int, fromType:int):MovieClip{
 			var mc:MovieClip = new PortalMC;
 			mc.x = mapX * SCALE;

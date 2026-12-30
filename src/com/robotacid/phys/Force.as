@@ -3,15 +3,22 @@ package com.robotacid.phys {
 	
 	/**
 	 * Applies movement to a Collider separate from its vx,vy properties
+	 *
+	 * x and y are the movement in pixels per frame. Made with CollisionWorld.addForce(), which runs it each
+	 * frame until it fades out. Used for the knockback of a hit.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class Force extends Point {
 		
+		// false when finished, CollisionWorld then drops the Force
 		public var active:Boolean;
+		// multiplies the force after each frame, 1 never fades and 0 lasts one frame
 		public var dampingX:Number;
 		public var dampingY:Number;
 		public var collider:Collider;
 		
+		// how many axes moved this frame
 		private var activity:int;
 		
 		public function Force(collider:Collider, x:Number = 0, y:Number = 0, dampingX:Number = 1, dampingY:Number = 1) {
@@ -22,6 +29,7 @@ package com.robotacid.phys {
 			active = true;
 		}
 		
+		/* Moves the collider one frame's worth. Ends when the collider has been taken out of the world */
 		public function main():void{
 			if(!collider.world){
 				active = false;

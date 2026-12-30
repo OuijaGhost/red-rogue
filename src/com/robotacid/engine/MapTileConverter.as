@@ -23,6 +23,17 @@
 	*
 	* More complex indices have data attached to them in parenthesis ()
 	*
+	* This is the id table of the game. An id is the int that Map writes into a cell of its layers. The same
+	* number is an index into ID_TO_GRAPHIC and, for ids 58 to 68, picks the class that is created in
+	* convertIndicesToObjects(). For blocks it also decides the physics, see getMapProperties()
+	*
+	* Most entities (monsters, chests, traps, gates...) have no id. Map and Content build them up front and
+	* put the object itself in the cell. Those pass through here as well to be switched on when they come
+	* into the window of the MapTileManager
+	*
+	* To add an id: add the constant, add its entry to ID_TO_GRAPHIC at the same index, and add a branch in
+	* convertIndicesToObjects() if it becomes an object
+	*
 	* @author Aaron Steed, robotacid.com
 	*/
 	public class MapTileConverter {
@@ -35,10 +46,12 @@
 		public var renderer:Renderer;
 		public var mapTileManager:MapTileManager;
 		
+		// working variables, kept as fields and reused between calls
 		private var item:*;
 		private var n:int;
 		private var mc:DisplayObject;
 		
+		// note: forced, data and params are not used by any code
 		public var forced:Boolean;
 		public var data:Array;
 		public var params:String;
@@ -49,6 +62,7 @@
 		private var array:Array;
 		private var tile:*;
 		
+		// direction flags for getPipeTileIndex()
 		private static const UP:int = 1;
 		private static const RIGHT:int = 2;
 		private static const DOWN:int = 4;
@@ -57,12 +71,18 @@
 		public static const WALL:int = 1;
 		public static const EMPTY:int = 0;
 		
+		// matches the data in "12(data)" style ids, not used by any code
 		public static const IN_PARENTHESIS:RegExp =/(?<=\().*(?=\))/;
 		
 		// these are just here to stop me writing a load of magic numbers down when map generating
 		// awkwardly enough, at work I just use the strings of classes - but I'm gonna just stay
 		// old school with this one and have a smidgin more speed from not raping getQualifiedClassName
 		
+		// The order of the ids below matters. The three ledge groups (15 to 23, 24 to 32, 33 to 41) list the
+		// same nine shapes in the same order and are tested as ranges in init() and getMapProperties(). The
+		// decor groups are filled from the frames of one MovieClip, starting at the first id of the group.
+		//
+		// In the ledge names START means the end of the ledge that meets a wall, END the end that hangs free
 		public static const LADDER:int = 13;
 		public static const LADDER_TOP:int = 14;
 		public static const LEDGE:int = 15;
@@ -109,6 +129,7 @@
 		public static const PIPE_CORNER_LEFT_DOWN:int = 53;
 		public static const PIPE_CORNER_UP_RIGHT:int = 54;
 		
+		// ids 58 to 68 belong in the entity layer and become objects
 		public static const STAIRS_UP:int = 58;
 		public static const STAIRS_DOWN:int = 59;
 		public static const HEAL_STONE:int = 60;
@@ -122,6 +143,7 @@
 		public static const COG_SPIDER:int = 67;
 		public static const COG_BAT:int = 68;
 		
+		// background decor, painted to a bitmap and never made into objects
 		public static const PILLAR_BOTTOM:int = 69;
 		public static const PILLAR_MID1:int = 70;
 		public static const PILLAR_MID2:int = 71;
@@ -158,11 +180,19 @@
 		public static const GROWTH10:int = 102;
 		public static const GROWTH11:int = 103;
 		public static const GROWTH12:int = 104;
+		// picture of the stairs for the background layer. The Portal object is STAIRS_UP / STAIRS_DOWN
 		public static const STAIRS_UP_GFX:int = 105;
 		public static const STAIRS_DOWN_GFX:int = 106;
 		
 		// These references are technically illegal. Game.game doesn't even exist yet, but some how the
 		// compiler is letting the issue slide so long as I don't static reference Game
+		//
+		// Indexed by id, the numbers in the comments mark every fifth index. Three kinds of entry:
+		// - a BlitRect or BlitSprite: ready to paint, for ids in the background and block layers
+		// - a class: instantiated to be the gfx of a new object, for ids 58 to 68
+		// - a hole: either an unused id, or decor that init() fills in later
+		//
+		// The commas alone keep the indices right, take care when editing
 		public static var ID_TO_GRAPHIC:Array = [
 			"",						// 0
 			new BlitRect(0, 0, Game.SCALE, Game.SCALE, 0xFF000000),// wall
@@ -284,11 +314,15 @@
 		
 		public static var preProcessed:Boolean = false;
 		
-		/* Do any preprocessing needed on the BlitSprites */
+		/* Do any preprocessing needed on the BlitSprites
+		 *
+		 * Called once by Game at start up, before any level is painted */
 		public static function init():void{
 			if(preProcessed) return;
 			var i:int;
 			var point:Point = new Point();
+			// every ledge gets a 16x16 bitmap and a faint shadow under it, then the ladder combinations have
+			// the ladder painted over them
 			for(i = 15; i <= 41; i++){
 				ID_TO_GRAPHIC[i].resize(0, 0, 16, 16);
 				(ID_TO_GRAPHIC[i].data as BitmapData).applyFilter(ID_TO_GRAPHIC[i].data, ID_TO_GRAPHIC[i].rect, point, new DropShadowFilter(1, 90, 0, 0.3, 0, 3, 1));
@@ -321,6 +355,7 @@
 				mc.gotoAndStop(i + 1);
 				ID_TO_GRAPHIC[CRACK1 + i] = new BlitSprite(mc);
 			}
+			// note: the same as the block above, the cracks are done twice with the same result
 			mc = new CrackDecorMC();
 			for(i = 0; i < mc.totalFrames; i++){
 				mc.gotoAndStop(i + 1);
@@ -337,6 +372,10 @@
 		/* Converts a number in one of the map layers into a MapObject or a MovieClip or Sprite
 		 *
 		 * When createTile finds an array of information to convert it will return a stacked array
+		 *
+		 * x and y are in tiles and the layer is the one last given to MapTileManager.changeLayer(). Returns null
+		 * when nothing needs to be kept in the active map, which includes free roaming objects: they were
+		 * created or woken up, but look after themselves from here on
 		 */
 		public function createTile(x:int, y:int):*{
 			if(!mapTileManager.map[y]){
@@ -364,10 +403,18 @@
 			
 		}
 		
+		/* Brings the content of a map cell to life at tile x, y. obj is either an id or a sleeping Entity.
+		 *
+		 * An Entity is added back to every list of Game that needs it (its remove() took it out of them).
+		 * An id is turned into a new object, or on a bitmap layer into the BlitRect to paint.
+		 *
+		 * Returns null for empty ids and for free roaming objects. Also called directly to spawn something into
+		 * the running level, see Altar, Chest and ChaosWall */
 		public function convertIndicesToObjects(x:int, y:int, obj:*):*{
 			if(obj is Entity){
 				if(obj.addToEntities) game.entities.push(obj);
 				obj.active = true;
+				// each type is updated and rendered from a different list, so sort it into the right ones
 				if(obj is Chest || obj is Altar){
 					game.items.push(obj);
 				} else if(obj is Portal){
@@ -376,11 +423,13 @@
 					obj.mapInit();
 					game.torches.push(obj);
 				} else if(obj is ColliderEntity){
+					// remove() took the collider out of the physics
 					game.world.restoreCollider(obj.collider);
 					if(obj is Character){
 						obj.restoreEffects();
 						if(obj is Monster){
 							Brain.monsterCharacters.push(obj);
+							// the first time this monster is seen
 							if(!obj.mapInitialised) obj.mapInit();
 						} else if(obj is MinionClone){
 							Brain.playerCharacters.push(obj);
@@ -392,6 +441,8 @@
 					}
 				}
 				
+				// a free object falls through to the id test below. It is not a number, so its id is 0 and
+				// null is returned
 				if(!obj.free) return obj;
 			}
 			//trace(r.mapArray[y][x]);
@@ -405,6 +456,7 @@
 			}
 			n = x + y * mapTileManager.width;
 			// generate MovieClip
+			// in the entity layer the table holds classes
 			if(id > 0 && ID_TO_GRAPHIC[id]){
 				mc = new ID_TO_GRAPHIC[id];
 			}
@@ -416,8 +468,10 @@
 			// objects defined by index and created on the fly
 			
 			if(id == STAIRS_UP){
+				// the way up from level 1 is the overworld, an AREA, which is level 0 of that type
 				// stairs up
 				item = new Portal(mc, new Rectangle(x * Game.SCALE, y * Game.SCALE, Game.SCALE, Game.SCALE), Portal.STAIRS, game.map.level - 1, game.map.level == 1 ? Map.AREA : Map.MAIN_DUNGEON);
+				// the portal the player came through is where they will walk in
 				if(Map.isPortalToPreviousLevel(x, y, Portal.STAIRS, item.targetLevel, item.targetType)) game.entrance = item;
 			} else if(id == STAIRS_DOWN){
 				// stairs down
@@ -433,6 +487,8 @@
 			} else if(id == GRIND_STONE){
 				item = new Stone(x * Game.SCALE, y * Game.SCALE, Stone.GRIND);
 			} else if(id == RAT){
+				// critters are placed by the point they touch: rats by the floor of the tile, bats by the
+				// ceiling, spiders and cogs by the center. The Critter then moves to its surface
 				item = new Critter(mc, (x + 0.5) * Game.SCALE, (y + 1) * Game.SCALE, Critter.RAT);
 			} else if(id == SPIDER){
 				item = new Critter(mc, (x + 0.5) * Game.SCALE, (y + 0.5) * Game.SCALE, Critter.SPIDER);
@@ -450,6 +506,7 @@
 			
 			// just gfx?
 			else {
+				// no id reaches this in normal play
 				item = new Entity(mc);
 			}
 			
@@ -468,8 +525,12 @@
 			return null;
 		}
 		
-		/* Get block properties for a location */
+		/* Get block properties for a location
+		 *
+		 * n is a cell of the block layer, the result is a set of Collider flags for CollisionWorld.map. Any id
+		 * that is not a ladder or a ledge counts as a solid wall */
 		public static function getMapProperties(n:*):int {
+			// true for text that is not a plain number, like "12(data)": take the number at the start
 			// map location has parameters
 			if(!(n >= 0 || n <= 0) && n is String) {
 				n = n.match(/\d+/)[0];
@@ -477,6 +538,7 @@
 			
 			if(n == LADDER) return Collider.LADDER;
 			if(n == LADDER_TOP) return 0;
+			// the ranges are the three ledge groups: plain, with a ladder top, with a ladder
 			if(n >= 15 && n <= 23) return Collider.UP | Collider.LEDGE;
 			if(n >= 33 && n <= 41) return Collider.UP | Collider.LEDGE;
 			if(n >= 24 && n <= 32) return Collider.LADDER | Collider.LEDGE | Collider.UP;
@@ -485,7 +547,10 @@
 			return 0;
 		}
 		
-		/* Get a tile index for a pipe graphic based on directions the pipes are supposed to lead out of a tile */
+		/* Get a tile index for a pipe graphic based on directions the pipes are supposed to lead out of a tile
+		 *
+		 * dirs is a combination of UP, RIGHT, DOWN and LEFT. Straight pieces have two looks, picked at random.
+		 * Returns 0 for a dead end or no pipe */
 		public static function getPipeTileIndex(dirs:int):int{
 			if(dirs == (UP | RIGHT)) return PIPE_CORNER_UP_RIGHT;
 			else if(dirs == (UP | LEFT)) return PIPE_CORNER_LEFT_UP;

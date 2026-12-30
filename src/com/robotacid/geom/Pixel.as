@@ -1,7 +1,9 @@
 ﻿package com.robotacid.geom {
 	
 	/**
-	 * ...
+	 * A pair of whole number coordinates, used for tiles of the map and pixels of a MapBitmap.
+	 * Node extends it.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class Pixel {

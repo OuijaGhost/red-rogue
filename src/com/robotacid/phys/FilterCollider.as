@@ -1,11 +1,25 @@
 package com.robotacid.phys {
 	import flash.geom.Rectangle;
 	/**
-	 * ...
+	 * A Collider that sees some tiles of the map differently to everyone else
+	 *
+	 * Used for characters that walk through walls (wraiths, elite banshees and Horrors). For them a WALL tile
+	 * is turned into one with only UP and DOWN sides: they can enter it sideways but still stand on it.
+	 * Tiles marked MAP_EDGE are left as they are, to keep them in the level.
+	 *
+	 * The filter changes only collisions with the map in moveX and moveY. Other colliders, Cast and anything
+	 * that reads world.map are not affected.
+	 *
+	 * moveX and moveY are copies of the ones in Collider with the filter line added after each read of
+	 * world.map. See Collider for how they work, a fix made there has to be made here too. The copies are
+	 * not in step: here vx and vy are zeroed on impact whatever their direction, "stackable" is not checked,
+	 * and the first row or column tested has no INTERVAL_TOLERANCE.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class FilterCollider extends Collider {
 		
+		// Collider property bits, see setFilter()
 		public var mapTarget:int;
 		public var mapResult:int;
 		public var targetIgnore:int;
@@ -15,13 +29,17 @@ package com.robotacid.phys {
 			
 		}
 		
-		/* Sets this collider to interpret any map position with a property in mapTarget as mapResult */
+		/* Sets this collider to interpret any map position with a property in mapTarget as mapResult
+		 *
+		 * All three are sets of Collider property bits. mapResult replaces every property of the tile.
+		 * Tiles with any property in targetIgnore are not changed. Without a call to this nothing is filtered */
 		public function setFilter(mapTarget:int, mapResult:int, targetIgnore:int = 0):void{
 			this.mapTarget = mapTarget;
 			this.mapResult = mapResult;
 			this.targetIgnore = targetIgnore;
 		}
 		
+		/* Collider.moveX() with the filter applied to the map */
 		override public function moveX(vx:Number, source:Collider = null):Number{
 			if((vx > 0 ? vx : -vx) < MOVEMENT_TOLERANCE) return 0;
 			var i:int;
@@ -58,6 +76,7 @@ package com.robotacid.phys {
 						for(mapY = minY; mapY <= maxY; mapY++){
 							property = world.map[mapY][mapX];
 							
+							// the filter, the only intended difference to Collider
 							if((property & mapTarget) && !(property & targetIgnore)) property = mapResult;
 							
 							if(mapX * world.scale < (x + width - INTERVAL_TOLERANCE) + vx && (property & LEFT) && !(property & ignoreProperties)){
@@ -243,6 +262,7 @@ package com.robotacid.phys {
 			return vx;
 		}
 		
+		/* Collider.moveY() with the filter applied to the map */
 		override public function moveY(vy:Number, source:Collider = null):Number{
 			if((vy > 0 ? vy : -vy) < MOVEMENT_TOLERANCE) return 0;
 			var i:int, j:int;
@@ -398,7 +418,7 @@ package com.robotacid.phys {
 				// =============================================================================
 				// collision with map:
 				if(state != MAP_COLLIDER){
-					// inline Math.floor on X axis
+					// inline Math.floor on Y axis
 					n = (y + vy) * world.invScale - 1;
 					maxY = n << 0;
 					maxX = (x + width - INTERVAL_TOLERANCE) * world.invScale;

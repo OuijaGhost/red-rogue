@@ -21,31 +21,38 @@
 	/**
 	 * Various entities that will attack the player when triggered
 	 *
+	 * Placed by Map in the floor: mapX, mapY is the solid tile that the player steps on. Only the player
+	 * sets off a trap, by standing completely inside rect, though darts and gas can hit others. Player
+	 * keeps a list of the traps in reach that can be disarmed, main() adds and removes this one.
+	 *
+	 * Hidden until set off or found with a search, then reveal() adds a graphic
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class Trap extends Entity{
 		
-		public var rect:Rectangle;
+		public var rect:Rectangle; // trigger area in pixels, starts 1 pixel above the floor
 		public var type:int;
-		public var contact:Boolean;
+		public var contact:Boolean; // the player is on it, so that it goes off once per visit
 		public var revealed:Boolean;
-		public var dartGun:Point;
-		public var xpReward:Number;
+		public var dartGun:Point; // where darts come out of the ceiling, in pixels
+		public var xpReward:Number; // not used, see DISARM_XP_REWARD
 		
-		public var disarmingRect:Rectangle;
+		public var disarmingRect:Rectangle; // where the player can disarm it from, 3 tiles wide
 		public var disarmingContact:Boolean;
 		
-		private var effectName:int;
-		private var pitCoverCount:int;
-		private var gasRect:Rectangle;
-		private var gasCount:int;
+		private var effectName:int; // Effect cast by darts and gas
+		private var pitCoverCount:int; // frames until a triggered pit is done
+		private var gasRect:Rectangle; // the tile above a mushroom trap
+		private var gasCount:int; // frames of gas left
 		private var minimapFX:MinimapFX;
-		private var targets:Vector.<Effect>;
+		private var targets:Vector.<Effect>; // effects from this trap, one per victim, to hit each only once
+		// position and frame of each mushroom, kept to draw them again in reveal()
 		private var mushroomPoints:Vector.<Point>;
 		private var mushroomFrames:Vector.<int>;
 		
 		
-		// type flags
+		// types, plain numbers and not bit flags
 		public static const PIT:int = 0;
 		public static const TELEPORT_DART:int = 1;
 		public static const STUN_MUSHROOM:int = 2;
@@ -56,11 +63,13 @@
 		public static const HEAL_MUSHROOM:int = 7;
 		
 		public static const PIT_COVER_DELAY:int = 7;
-		public static const GAS_DELAY:Number = 60;
-		public static const DISARM_XP_REWARD:Number = 1 / 30;
-		public static const MUSHROOMS_WIDTH:Number = SCALE * 1.5;
+		public static const GAS_DELAY:Number = 60; // frames
+		public static const DISARM_XP_REWARD:Number = 1 / 30; // fraction of the xp of a dungeon level
+		public static const MUSHROOMS_WIDTH:Number = SCALE * 1.5; // size of the mushroom bitmap in pixels
 		public static const MUSHROOMS_HEIGHT:Number = SCALE;
 		
+		/* gfx is an empty Sprite placed on the trap's tile. dartPos is the ceiling tile that darts come from, only
+		 * used by darts. The caller adds the trap to the map */
 		public function Trap(gfx:DisplayObject, mapX:int, mapY:int, type:int, dartPos:Pixel = null) {
 			super(gfx, false, false);
 			this.mapX = mapX;
@@ -82,6 +91,7 @@
 				if(dartPos){
 					dartGun = new Point((dartPos.x + 0.5) * Game.SCALE, (dartPos.y + 1) * Game.SCALE);
 					var dartTrapGfx:DisplayObject = new DartTrapMC();
+					// it is a child of gfx, so make the position relative
 					dartTrapGfx.x = -gfx.x + dartGun.x - 0.5 * Game.SCALE;
 					dartTrapGfx.y = -gfx.y + dartGun.y;
 					sprite.addChild(dartTrapGfx);
@@ -111,6 +121,7 @@
 			xpReward = 0;
 		}
 		
+		/* Watches for the player each frame and runs the gas and pit timers */
 		override public function main():void {
 			var i:int;
 			//Game.debug.drawRect(rect.x, rect.y, rect.width, rect.height);
@@ -136,6 +147,7 @@
 				gasCount--;
 				renderer.addFX(gasRect.x + game.random.range(gasRect.width), gasRect.y + game.random.range(gasRect.width), renderer.redRingBlit, new Point( -1 + game.random.range(2), -1 + game.random.range(2)), game.random.rangeInt(3));
 				checkGasTargets();
+				// victims whose effect has worn off can be hit again next time
 				if(gasCount == 0){
 					// garbage collect target list
 					if(targets && targets.length){
@@ -170,6 +182,8 @@
 				if(pitCoverCount == 0){
 					if(type == PIT){
 						active = false;
+						// the pit leaves a ledge to stand on. It is only put in after a few frames, so that whoever set
+						// off the trap has time to fall through
 						game.world.map[mapY][mapX] = Collider.UP | Collider.LEDGE;
 					}
 				}
@@ -197,6 +211,7 @@
 						effect = targets[j];
 						if(effect.target == character) break;
 					}
+					// not in the list yet
 					if(j == targets.length){
 						targets.push(new Effect(effectName, game.map.level < Game.MAX_LEVEL ? game.map.level : Game.MAX_LEVEL, Effect.THROWN, character));
 						game.console.print(getName(type) + " gas touches " + character.nameToString());
@@ -205,6 +220,7 @@
 			}
 		}
 		
+		/* Sets off the trap */
 		public function resolveCollision():void {
 			
 			game.console.print(getName(type) + " trap triggered");
@@ -217,6 +233,7 @@
 				game.soundQueue.addRandom("pitTrap", Stone.DEATH_SOUNDS);
 				game.world.removeMapPosition(mapX, mapY);
 				game.mapTileManager.removeTile(this, mapX, mapY, mapZ);
+				// paint a ledge in place of the floor tile
 				renderer.blockBitmapData.fillRect(new Rectangle(mapX * SCALE, mapY * SCALE, SCALE, SCALE), 0x0);
 				var blit:BlitSprite = MapTileConverter.ID_TO_GRAPHIC[MapTileConverter.LEDGE_SINGLE];
 				blit.x = mapX * SCALE;
@@ -251,11 +268,13 @@
 						break;
 					}
 				}
+				// a pit that was found before already has a marker, which goes away with the trap
 				if(!minimapFX) game.miniMap.addFX(mapX, mapY, renderer.featureRevealedBlit);
 				else{
 					minimapFX.active = false;
 					minimapFX = null;
 				}
+				// a pit that has gone off counts as dealt with
 				if(--game.map.completionCount == 0) game.levelComplete();
 				
 			} else if(type == FEAR_MUSHROOM || type == CONFUSION_MUSHROOM || type == STUN_MUSHROOM || type == HEAL_MUSHROOM){
@@ -307,7 +326,10 @@
 			}
 		}
 		
-		/* Destroys this object and gives xp */
+		/* Destroys this object and gives xp
+		 *
+		 * Called by the player's disarm skill. Pays double if the trap had been revealed, and nothing while the
+		 * penalty for failing to disarm runs (disarmTrapCount) */
 		public function disarm():void{
 			if(!active) return;
 			active = false;
@@ -315,6 +337,7 @@
 				minimapFX.active = false;
 				minimapFX = null;
 			}
+			// content.removeTrap() makes sure that the trap does not come back on the next visit
 			if(game.player.disarmTrapCount == 0) game.player.addXP(DISARM_XP_REWARD * Content.getLevelXp(game.map.level) * (revealed ? 2 : 1));
 			game.content.removeTrap(game.map.level, game.map.type);
 			if(--game.map.completionCount == 0) game.levelComplete();
@@ -325,6 +348,7 @@
 				type == FEAR_MUSHROOM ||
 				type == HEAL_MUSHROOM
 			){
+				// the bottom half of the tile
 				// mutilate gasRect for rendering
 				gasRect.y += SCALE * 0.5;
 				gasRect.height = SCALE * 0.5;
@@ -340,10 +364,12 @@
 		public function shootDart(effect:Effect):void{
 			game.soundQueue.add("throw");
 			var missileMc:DisplayObject = new DartMC();
+			// only draw the dart between the ceiling and the floor
 			var clipRect:Rectangle = new Rectangle(dartGun.x - Game.SCALE * 0.5, dartGun.y, Game.SCALE, (rect.y + 1) - dartGun.y);
 			var missile:Missile = new Missile(missileMc, dartGun.x, dartGun.y, Missile.DART, null, 0, 1, 5, Collider.LADDER | Collider.LEDGE | Collider.HEAD | Collider.ITEM | Collider.CORPSE, effect, null, clipRect);
 		}
 		
+		/* Name for the console. Returns an empty string for HEAL_MUSHROOM */
 		public static function getName(type:int):String{
 			if(type == PIT) return "pit";
 			else if(type == TELEPORT_DART) return "teleport";
@@ -355,7 +381,10 @@
 			return "";
 		}
 		
-		/* Assemble a mushroom graphic based on input */
+		/* Assemble a mushroom graphic based on input
+		 *
+		 * Empty lists are filled with a random patch, lists with content are drawn as they are. Frames come in
+		 * pairs: even is hidden, the odd one after it is revealed */
 		public function createMushroomGfx(points:Vector.<Point>, frames:Vector.<int>):Bitmap{
 			var point:Point;
 			var bitmapData:BitmapData = new BitmapData(MUSHROOMS_WIDTH, MUSHROOMS_HEIGHT, true, 0x0);

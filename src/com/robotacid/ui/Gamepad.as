@@ -42,11 +42,13 @@ package com.robotacid.ui {
 		/* nothing is sent to the game until everything has been let go of */
 		private static var muted:Boolean = false;
 
-		/* true whilst any bound control is held - lets menus tell controller input from typing */
+		/* true whilst any bound control is held - lets menus tell controller input from typing (Key counts
+		 * the key presses sent from here like any other) */
 		public static var anyDown:Boolean = false;
 		/* id of the control that was pressed most recently, for binding menus and debugging */
 		public static var lastControlId:String = "";
 
+		// how far an axis (-1 to 1) or a button (0 to 1) has to be pushed to count as pressed
 		public static const AXIS_THRESHOLD:Number = 0.5;
 		public static const BUTTON_THRESHOLD:Number = 0.5;
 
@@ -59,10 +61,11 @@ package com.robotacid.ui {
 		public static const HOT_KEY:int = 5;
 
 		private static var stage:Stage;
-		private static var gameInput:GameInput;
+		private static var gameInput:GameInput; // kept only so its events keep coming
 		private static var devices:Vector.<GameInputDevice> = new Vector.<GameInputDevice>();
 		private static var ticker:Shape;
-		/* custom key index -> key code that was sent as a key down */
+		/* custom key index -> key code that was sent as a key down. The code is kept so that the matching
+		 * key up is sent even if the player changes the binding whilst the button is held */
 		private static var held:Object = {};
 		/* control id -> true, controls that were down on the previous poll */
 		private static var controlsDown:Object = {};
@@ -70,7 +73,8 @@ package com.robotacid.ui {
 		public function Gamepad() {
 		}
 
-		/* Starts listening for controllers. Safe to call where GameInput is unavailable */
+		/* Starts listening for controllers. Safe to call where GameInput is unavailable: the bindings are
+		 * still set up, as they are shown in menus and saved, but nothing is read */
 		public static function init(_stage:Stage, savedBindings:Object = null):void{
 			if(initialized) return;
 			initialized = true;
@@ -104,11 +108,14 @@ package com.robotacid.ui {
 			ticker.addEventListener(Event.ENTER_FRAME, poll);
 		}
 
-		/* Resets the bindings to the layout of a standard controller on this platform */
+		/* Resets the bindings to the layout of a standard controller on this platform. A stick is an axis
+		 * with two ends, so each stick axis takes two bindings */
 		public static function setDefaults():void{
 			var platform:String = Capabilities.version.substr(0, 3);
 			if(platform == "AND"){
-				// Android reports its own key codes and motion axes
+				// Android reports its own key codes and motion axes: axes 0 and 1 are the left stick (up is
+				// negative), 15 and 16 the d-pad on controllers that send it as axes. Buttons 19 to 22 are the
+				// d-pad, 96 97 99 100 are A B X Y, 102 to 105 the shoulders and triggers, 108 is start
 				bindings = {
 					"AXIS_0-":LEFT, "AXIS_0+":RIGHT, "AXIS_1-":UP, "AXIS_1+":DOWN,
 					"AXIS_15-":LEFT, "AXIS_15+":RIGHT, "AXIS_16-":UP, "AXIS_16+":DOWN,
@@ -119,7 +126,8 @@ package com.robotacid.ui {
 					BUTTON_104:HOT_KEY + 5, BUTTON_105:HOT_KEY + 6
 				};
 			} else {
-				// desktop: the XInput layout
+				// desktop: the XInput layout. Axes 0 and 1 are the left stick (up is positive), 4 to 7 are
+				// A B X Y, 8 to 11 the shoulders and triggers, 13 is start, 16 to 19 the d-pad
 				bindings = {
 					"AXIS_0-":LEFT, "AXIS_0+":RIGHT, "AXIS_1+":UP, "AXIS_1-":DOWN,
 					BUTTON_16:UP, BUTTON_17:DOWN, BUTTON_18:LEFT, BUTTON_19:RIGHT,
@@ -131,7 +139,8 @@ package com.robotacid.ui {
 			}
 		}
 
-		/* Binds a control to a custom key index, pass -1 to unbind it */
+		/* Binds a control to a custom key index, pass -1 to unbind it. An index can have several controls,
+		 * a control has one index */
 		public static function bind(controlId:String, index:int):void{
 			if(index < 0) delete bindings[controlId];
 			else bindings[controlId] = index;
@@ -187,35 +196,41 @@ package com.robotacid.ui {
 			return copy(bindings);
 		}
 
+		/* Copies a bindings object, forcing the values to int as they may come from a loaded settings file */
 		private static function copy(source:Object):Object{
 			var target:Object = {};
 			for(var key:String in source) target[key] = int(source[key]);
 			return target;
 		}
 
+		/* A controller was plugged in */
 		private static function deviceAdded(e:GameInputEvent):void{
 			addDevice(e.device);
 		}
 
+		/* Starts reading a controller. Does nothing if it is known already */
 		private static function addDevice(device:GameInputDevice):void{
 			if(!device || devices.indexOf(device) > -1) return;
 			device.enabled = true;
 			devices.push(device);
 		}
 
+		/* A controller was unplugged or stopped working. The next poll sends key ups for what it held */
 		private static function deviceRemoved(e:GameInputEvent):void{
 			var i:int = devices.indexOf(e.device);
 			if(i > -1) devices.splice(i, 1);
 		}
 
-		/* Reads every controller and sends key events for whatever changed */
+		/* Reads every controller and sends key events for whatever changed. Runs every frame.
+		 * All controllers are merged: an action is held if any control bound to it is held on any of them */
 		private static function poll(e:Event = null):void{
 			if(!Key.custom) return;
-			var want:Object = {};
-			var nowDown:Object = {};
+			var want:Object = {}; // custom key index -> true, actions that should be held now
+			var nowDown:Object = {}; // control id -> true, controls that are down now
 			var i:int, j:int, control:GameInputControl, id:String, value:Number, device:GameInputDevice;
 			var anyControl:Boolean = false, pressed:String = null;
 
+			// backwards, as a failing controller is removed from the list
 			for(i = devices.length - 1; i > -1; i--){
 				device = devices[i];
 				try{
@@ -224,10 +239,12 @@ package com.robotacid.ui {
 						control = device.getControlAt(j);
 						id = control.id;
 						value = control.value;
+						// each end of an axis is a control of its own
 						if(id.indexOf("AXIS_") == 0){
 							if(value < -AXIS_THRESHOLD) id += "-";
 							else if(value > AXIS_THRESHOLD) id += "+";
 							else continue;
+						// written as "not greater" so that a value that is not a number also counts as released
 						} else if(!(value > BUTTON_THRESHOLD)){
 							continue;
 						}
@@ -246,6 +263,7 @@ package com.robotacid.ui {
 			}
 			controlsDown = nowDown;
 
+			// clearing "want" makes everything that was held be let go of below
 			if(capturing){
 				if(!anyControl) captureArmed = true;
 				else if(captureArmed && !captured && pressed) captured = pressed;
@@ -255,7 +273,7 @@ package com.robotacid.ui {
 				else muted = false;
 			}
 
-			// translate into key events
+			// translate into key events: ups first, then downs
 			var index:String, any:Boolean = false;
 			for(index in held){
 				if(!want[index]){
@@ -265,6 +283,7 @@ package com.robotacid.ui {
 			}
 			for(index in want){
 				any = true;
+				// only once per press, a held button does not repeat as a keyboard key does
 				if(held[index] === undefined && int(index) < Key.custom.length){
 					held[index] = Key.custom[int(index)];
 					send(KeyboardEvent.KEY_DOWN, held[index]);
@@ -273,6 +292,8 @@ package com.robotacid.ui {
 			anyDown = any;
 		}
 
+		/* Sends a key event on the stage, where Key and the rest of the game listen for real ones. The 0 is
+		 * the character code, which nothing in the game reads */
 		private static function send(type:String, keyCode:uint):void{
 			stage.dispatchEvent(new KeyboardEvent(type, true, false, 0, keyCode));
 		}

@@ -123,6 +123,12 @@ AIR_HOME=/path/to/AIRSDK ANDROID_HOME=/path/to/Android/Sdk ./air/build-android.s
 Every push is built by GitHub Actions (`.github/workflows/build.yml`), which shows the
 exact downloads and steps.
 
+## Working on the code
+
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the game is put together and where to make common
+changes. [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) lists known problems and what is worth improving.
+The source files are commented throughout.
+
 ## Not done yet
 
 - The game's own controller menu needs a player that reports controllers to the game.

@@ -9,7 +9,11 @@ package com.robotacid.engine {
 	import flash.utils.ByteArray;
 	/**
 	 * Manages the end of game epilogue
-	 * 
+	 *
+	 * A full screen of text that fades from one line of a story to the next when the menu key is pressed.
+	 * Created by Game.epilogueInit() and driven by Game's main loop while its state is EPILOGUE. After the last
+	 * line the game goes back to the dungeon
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class Epilogue extends Sprite{
@@ -19,13 +23,14 @@ package com.robotacid.engine {
 		
 		public var state:int;
 		public var type:int;
-		public var index:int;
+		public var index:int; // the next line to show
 		public var currentStr:String;
 		public var lines:Array;
 		public var textBox:TextBox;
 		public var prompt:TextBox;
 		
-		// types
+		// types, the ways the game can end: with Yendor in hand (NO_HUSBAND and HUSBAND are about what
+		// happened to the minion), or with nothing
 		public static const YENDOR:int = 0;
 		public static const NO_HUSBAND:int = 1;
 		public static const HUSBAND:int = 2;
@@ -36,6 +41,7 @@ package com.robotacid.engine {
 		public static const FADE_OUT:int = 1;
 		public static const FADE_IN:int = 2;
 		
+		/* The caller adds it to the display list and calls main() each frame */
 		public function Epilogue(type:int, game:Game, renderer:Renderer) {
 			this.type = type;
 			this.game = game;
@@ -66,6 +72,7 @@ package com.robotacid.engine {
 			prompt.y = Game.HEIGHT - (prompt.height + 5);
 		}
 
+		/* Called once per frame */
 		public function main():void{
 			if(state == IDLE){
 				if(Key.customDown(Game.MENU_KEY)){
@@ -78,6 +85,7 @@ package com.robotacid.engine {
 							game.state = Game.GAME;
 							game.gameMenu.reset();
 							if(game.epilogue.parent) parent.removeChild(game.epilogue);
+							// this runs when the transition covers the screen
 							game.epilogue = null;
 						}, null, "dungeons");
 					}
@@ -94,6 +102,7 @@ package com.robotacid.engine {
 				if(textBox.alpha < 1){
 					textBox.alpha += 0.1;
 				} else {
+					// adding 0.1 ten times does not land on 1 exactly
 					textBox.alpha = 1;
 					textBox.text = currentStr;
 					state = IDLE;
@@ -118,6 +127,7 @@ package com.robotacid.engine {
 					"immortal"
 				]);
 				UserData.settings.ascended = true;
+				// the prompt on the title screen reads differently after an ascension, so make it again
 				var focusPromptParent:DisplayObjectContainer = game.focusPrompt.parent;
 				if(focusPromptParent) focusPromptParent.removeChild(game.focusPrompt);
 				game.createFocusPrompt();
@@ -170,6 +180,7 @@ package com.robotacid.engine {
 				lines.push("what life the immortal had the brief chance to experience was not a happy one");
 			}
 			// the epilogue's ending is always the same
+			// note: these two lines are pushed as arrays of one, which turn into plain text when shown
 			if(!UserData.settings.minionConsumed){
 				if(type == HUSBAND){
 					lines.push(["when her husband died, he returned to the underworld."]);

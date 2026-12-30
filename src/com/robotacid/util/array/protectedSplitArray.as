@@ -12,6 +12,9 @@
 	 * The protection of nested arrays requires replacing them with a token character during the splitting phase and then
 	 * restoring that token
 	 *
+	 * The token must not appear in str, and at most one nested array is restored per element.
+	 * Imported by MapTileConverter but not called.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public function protectedSplitArray(str:String, regex:RegExp, token:String = "*", separator:String = ","):Array {

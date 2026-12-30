@@ -14,17 +14,23 @@
 	 * Consider setting up a key to consume health potions - you would want this key to remain in that
 	 * "context" whether you have potions to spare or not
 	 *
+	 * A path is one step per list, from the trunk to the option that executes. Menu.stepRight() and
+	 * stepLeft() record it with push() and pop() whilst Menu.hotKeyMapRecord is set, and Menu.main() calls
+	 * execute() when the key is pressed. UserData saves the paths as XML, which GameMenu loads. The
+	 * on-screen buttons (IconButton, MissileButton) also hold one of these to reach their action.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class HotKeyMap{
 		
 		public var menu:Menu;
-		public var active:Boolean;
-		public var key:int;
+		public var active:Boolean; // not used
+		public var key:int; // hot key number from 0, the index into Menu.hotKeyMaps
+		// the path: for each step, the index chosen and the option that was there
 		public var selectionBranch:Vector.<int>;
 		public var optionBranch:Vector.<MenuOption>;
 		
-		public var length:int;
+		public var length:int; // steps in the path. pop() takes it to -1 when the recording is backed out of
 		
 		public function HotKeyMap(key:int, menu:Menu) {
 			this.menu = menu;
@@ -55,12 +61,14 @@
 		}
 		
 		
+		/* Records a step */
 		public function push(option:MenuOption, selection:int):void{
 			optionBranch.push(option);
 			selectionBranch.push(selection);
 			length++;
 		}
 		
+		/* Forgets the last step(s), called when the player walks back whilst recording */
 		public function pop(steps:int = 1):void{
 			while(steps--){
 				optionBranch.pop();
@@ -69,6 +77,15 @@
 			}
 		}
 		
+		/* Walks the menu to the option and executes it. This uses the same calls as the player does, so
+		 * changeSelection() is called at each step and prepares the options, and the menu may be hidden.
+		 *
+		 * A step is corrected when its option has moved (found by identity) or is inactive (found by name,
+		 * then by context). A step loaded from XML holds a stand-in option made by init(), which is never in
+		 * the list and is always active, so it is followed by its index alone until it has been
+		 * recorded again.
+		 *
+		 * A blocked stepRight() does not stop the loop, the next step is then tried in the same list */
 		public function execute():void{
 			// first we need to walk back up the menu to the trunk before we can set off
 			// down the hot key route
@@ -122,7 +139,7 @@
 					// name search failed - search for context match
 					if(j == menu.currentMenuList.options.length && optionBranch[i].context){
 						for(j = 0; j < menu.currentMenuList.options.length; j++){
-							// search for the same name
+							// search for the same context
 							if(menu.currentMenuList.options[j].context == optionBranch[i].context){
 								optionBranch[i] = menu.currentMenuList.options[j];
 								selectionBranch[i] = j;
@@ -140,6 +157,8 @@
 			}
 		}
 		
+		/* For saving with the settings. Toggles are saved under the name of their first state. A null context
+		 * is written as the text "null", which matches no option */
 		public function toXML():XML{
 			var xml:XML = <hotKey />;
 			for(var i:int = 0; i < length; i++){
@@ -152,6 +171,9 @@
 			return xml;
 		}
 		
+		/* Returns a label for each option in the list: the key in brackets when it is the end of a hot key's
+		 * path, otherwise "". The index and name are compared as well because maps loaded from XML hold
+		 * stand-ins, not the real options */
 		public static function getOptionsHotKeyed(list:MenuList, hotKeyMaps:Vector.<HotKeyMap>):Vector.<String>{
 			var i:int, j:int, hotKeyMap:HotKeyMap;
 			var hotKeySelectionOption:MenuOption;

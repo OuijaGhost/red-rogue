@@ -15,9 +15,15 @@
 	
 	/**
 	 * Illustrates the area explored by Player and where important features are such as stairs and discovered traps/secrets
-	 * 
+	 *
 	 * The bitmapData image is updated by the LightMap object
-	 * 
+	 *
+	 * bitmapData covers the whole level with one pixel to a tile, so positions here are in tiles.
+	 * "window" is what the player sees: a WIDTH x HEIGHT cut out of it with the player in the middle,
+	 * drawn again every frame by render(). Features are not drawn in bitmapData, they are MinimapFX.
+	 *
+	 * Game makes it for the first level and calls newMap() for each one after that.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class MiniMap extends Sprite{
@@ -25,19 +31,19 @@
 		public var game:Game;
 		public var renderer:Renderer;
 		
-		public var view:Rectangle;
+		public var view:Rectangle; // the part of the level shown, in tiles. Shared with every MinimapFX
 		public var window:Bitmap;
-		public var flashPrompt:Shape;
+		public var flashPrompt:Shape; // a white sheet over the window that fades away
 		public var bitmapData:BitmapData;
-		public var fx:Vector.<MinimapFX>;
+		public var fx:Vector.<MinimapFX>; // features and effects, removed by render() when no longer active
 		
 		private var searchRectBorder:Rectangle;
-		private var playerBitmapData:BitmapData;
+		private var playerBitmapData:BitmapData; // the hollow square for the player
 		
 		public static const WIDTH:int = 55;
 		public static const HEIGHT:int = 41;
 		public static const SEARCH_COL:uint = 0xFFFFFFFF;
-		public static const FLASH_PROMPT_STEP:Number = 0.15;
+		public static const FLASH_PROMPT_STEP:Number = 0.15; // alpha per frame
 		
 		private static const CX:int = WIDTH * 0.5;
 		private static const CY:int = HEIGHT * 0.5;
@@ -79,7 +85,9 @@
 			view = new Rectangle(0, 0, WIDTH, HEIGHT);
 		}
 		
-		/* Adds an animation to depict a given item on the minimap, searchReveal adds a visual "ping" to emphasise the discovery */
+		/* Adds an animation to depict a given item on the minimap, searchReveal adds a visual "ping" to emphasise the discovery
+		 *
+		 * Position in tiles. It loops until "active" is set to false on the MinimapFX that is returned */
 		public function addFeature(x:Number, y:Number, blit:BlitClip, searchReveal:Boolean = false):MinimapFX{
 			var feature:MinimapFX = addFX(x, y, blit, null, 0, true);
 			if(searchReveal){
@@ -89,12 +97,15 @@
 			return feature;
 		}
 		
+		/* Adds an animation. "dir" moves it by that many tiles each frame, "delay" is in frames. Without
+		 * "looped" it plays once */
 		public function addFX(x:Number, y:Number, blit:BlitClip, dir:Point = null, delay:int = 0, looped:Boolean = false):MinimapFX{
 			var fxItem:MinimapFX = new MinimapFX(x, y, blit, window.bitmapData, view, dir, delay, looped);
 			fx.push(fxItem);
 			return fxItem;
 		}
 		
+		/* Starts an empty map for a new level, given as rows of columns */
 		public function newMap(blockMap:Vector.<Vector.<int>>):void{
 			bitmapData = new BitmapData(blockMap[0].length, blockMap.length, true, 0x0);
 			fx.length = 0;
@@ -102,12 +113,14 @@
 		
 		/* Completes the whole map, albeit in a different tone to the rest of the map to show unvisited areas */
 		public function reveal():void{
+			// the edge of the map is always wall, leaving it out keeps the neighbour checks inside the map
 			var r:int, c:int, i:int;
 			var blockMap:Vector.<Vector.<int>> = game.lightMap.blockMap;
 			var col:uint;
 			for(r = 1; r < bitmapData.height - 1; r++){
 				for(c = 1; c < bitmapData.width - 1; c++){
 					col = bitmapData.getPixel32(c, r);
+					// a tile the player has not seen, that is not solid
 					if(col == 0x0 && (blockMap[r][c] & Collider.SOLID) != Collider.SOLID){
 						bitmapData.setPixel32(c, r, LightMap.MINIMAP_REVEAL_COL);
 						// as well as marking empty squares, the surrounding squares must be checked for walls to mark
@@ -127,6 +140,8 @@
 			if(game.map.stairsUp){
 				portal = game.mapTileManager.getTile(game.map.stairsUp.x, game.map.stairsUp.y, MapTileManager.ENTITY_LAYER) as Portal;
 				if(portal && !portal.seen) portal.reveal();
+				// usually there is no Portal object as the stairs are out of view. note: this branch also runs
+				// for stairs that are there and have been seen
 				else {
 					// create a marker for STAIRS to pick up when created
 					addFeature(game.map.stairsUp.x, game.map.stairsUp.y, renderer.stairsUpFeatureBlit, true);
@@ -148,6 +163,7 @@
 			if(game.player) render();
 		}
 		
+		/* Draws the window for this frame, with the player in the middle */
 		public function render():void {
 			view.x = game.player.mapX - ((WIDTH * 0.5) >> 0);
 			view.y = game.player.mapY - ((HEIGHT * 0.5) >> 0);
@@ -179,7 +195,8 @@
 			flashPrompt.alpha = 1;
 		}
 		
-		/* Renders the minimap to a given image */
+		/* Renders the minimap to a given image, centered on the player. Used for the large map in the menu.
+		 * The level's features are animated by this as well */
 		public function renderTo(target:BitmapData):void{
 			var point:Point = new Point();
 			point.x = -game.player.mapX + ((target.width * 0.5) >> 0);
@@ -206,7 +223,7 @@
 			target.copyPixels(playerBitmapData, playerBitmapData.rect, point, null, null, true);
 		}
 		
-		/* Draw a square describing the current extent of the search */
+		/* Draw a square describing the current extent of the search, radius in tiles */
 		private function drawSearchRadius(radius:int):void{
 			searchRectBorder.x = CX - radius;
 			searchRectBorder.y = CY - radius;

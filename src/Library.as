@@ -10,6 +10,10 @@
 	 *
 	 * All in one place as opposed to all over the fucking shop.
 	 *
+	 * Each [Embed] compiles a png into the swf as a Bitmap class: new library.BannerB() gives a Bitmap.
+	 * Classes ending in MC are not declared in the source, they are MovieClips drawn in Flash and linked
+	 * in from assets/assets.swc. Game makes the one instance, Game.library.
+	 *
 	 * @author steed
 	 */
 	public class Library {
@@ -18,6 +22,7 @@
 		[Embed(source = "assets/banner-fail.png")] public var BannerFailB:Class;
 		[Embed(source = "assets/banner-complete.png")] public var BannerCompleteB:Class;
 		
+		// parallax background tiles, four for each zone (dungeon, sewer, cave)
 		[Embed(source = "assets/background/dungeon1.png")] public var BackB1:Class;
 		[Embed(source = "assets/background/dungeon2.png")] public var BackB2:Class;
 		[Embed(source = "assets/background/dungeon3.png")] public var BackB3:Class;
@@ -31,6 +36,7 @@
 		[Embed(source = "assets/background/cave3.png")] public var BackB11:Class;
 		[Embed(source = "assets/background/cave4.png")] public var BackB12:Class;
 		
+		// sewer pipes, one tile each. The notes say which sides of the tile the pipe leads out of
 		[Embed(source = "assets/background/pipe1.png")] public var PipeB1:Class; // corner: right, down
 		[Embed(source = "assets/background/pipe2.png")] public var PipeB2:Class; // horiz
 		[Embed(source = "assets/background/pipe3.png")] public var PipeB3:Class; // cross
@@ -45,6 +51,7 @@
 		[Embed(source = "assets/background/pipe12.png")] public var PipeB12:Class; // corner: left, down
 		[Embed(source = "assets/background/pipe13.png")] public var PipeB13:Class; // corner: up, right
 		
+		// painted backdrops of the two outside areas
 		[Embed(source = "assets/overworld.png")] public var OverworldB:Class;
 		[Embed(source = "assets/underworld.png")] public var UnderworldB:Class;
 		
@@ -63,6 +70,7 @@
 		
 		[Embed(source = 'assets/trap_revealed.png')] public var TrapRevealedB:Class;
 		
+		// labels beside the minion health, player health and action bars
 		[Embed(source = 'assets/mhp-small.png')] public var MHPB:Class;
 		[Embed(source = 'assets/hp.png')] public var HPB:Class;
 		[Embed(source = 'assets/act.png')] public var ACT:Class;
@@ -71,6 +79,8 @@
 		
 		[Embed(source = "assets/hurt-red.png")] public var HurtB:Class;
 		
+		// the following are indexed by an item's or character's "name" number (see the constants in Item and
+		// Character), so the order must match. ItemMovieClip marks items that need extra work to draw
 		public const WEAPON_GFX_CLASSES:Array = [KnifeMC, ItemMovieClip, DaggerMC, MaceMC, ItemMovieClip, ItemMovieClip, SwordMC, ArbalestMC, SpearMC, ItemMovieClip, StaffMC, BombMC, ArquebusMC, HammerMC, ItemMovieClip, GunBladeMC, ScytheMC, ChaosWandMC, LightningMC, ItemMovieClip, GunLeechMC, CogMC, FishbaneMC, ItemMovieClip];
 		public const ARMOUR_GFX_CLASSES:Array = [FliesMC, ItemMovieClip, FedoraMC, TopHatMC, FirefliesMC, ItemMovieClip, BeesMC, VikingHelmMC, ItemMovieClip, ItemMovieClip, ItemMovieClip, ItemMovieClip, WizardHatMC, ItemMovieClip, ItemMovieClip, KnivesMC, ItemMovieClip, ItemMovieClip, Sprite, ItemMovieClip, ItemMovieClip];
 		public const CHARACTER_GFX_CLASSES:Array = [RogueMC, KoboldMC, GoblinMC, OrcMC, TrollMC, GnollMC, DrowMC, CactuarMC, NymphMC, VampireMC, WerewolfMC, MimicMC, NagaMC, GorgonMC, UmberHulkMC, GolemMC, BansheeMC, WraithMC, MindFlayerMC, RakshasaMC, BalrogMC, SkeletonMC, AtMC];
@@ -100,9 +110,11 @@
 			}
 		}
 		
+		/* Return the graphics for a character, n is Character.name */
 		public function getCharacterGfx(n:int):MovieClip{
 			return new CHARACTER_GFX_CLASSES[n];
 		}
+		/* Return a character's severed head, also worn as the face armour. n is Character.name */
 		public function getCharacterHeadGfx(n:int):DisplayObject{
 			return new CHARACTER_HEAD_GFX_CLASSES[n];
 		}

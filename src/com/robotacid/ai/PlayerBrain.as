@@ -8,13 +8,20 @@
 	
 	/**
 	 * Manages controlling the player character
-	 * 
+	 *
+	 * Turns the keyboard and mouse swipes into the same dir, looking and actions fields that Brain sets for
+	 * an NPC. Also used for the minion in multiplayer mode, on the arrow keys (see Minion.setMultiplayer).
+	 *
+	 * Confusion does not change the controls of the player: the picture is flipped instead.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class PlayerBrain extends Brain {
 		
+		// a flipped copy of the whole game, drawn over the top of it whilst the player is confused
 		public var confusionOverlay:Bitmap;
 		
+		// flipped left to right, upside down, and both
 		public static var CONFUSION_SCALE_TRANSFORMS:Vector.<Matrix>;
 		
 		public function PlayerBrain(char:Character, leader:Character = null) {
@@ -25,7 +32,8 @@
 			fitView();
 		}
 
-		/* The mirror images flip around the width of the view, which can change as the game runs */
+		/* The mirror images flip around the width of the view, which can change as the game runs
+		 * Called by Game when the view changes size */
 		public function fitView():void{
 			CONFUSION_SCALE_TRANSFORMS = Vector.<Matrix>([
 				new Matrix(-1, 0, 0, 1, Game.WIDTH, 0),
@@ -34,6 +42,7 @@
 			]);
 			if(confusionOverlay.parent){
 				var m:Matrix = confusionOverlay.transform.matrix;
+				// an overlay on show needs its offset corrected, but only when it is one of the left to right flips
 				if(m.a < 0){
 					m.tx = Game.WIDTH;
 					confusionOverlay.transform.matrix = m;
@@ -41,10 +50,12 @@
 			}
 		}
 
+		/* Reads the controls into char.actions, char.looking and char.dir */
 		override public function main():void {
 			
 			// check confusion state
 			if(confusedCount){
+				// a confused minion is taken off the player's hands and acts like an NPC
 				if(char == game.minion){
 					super.main();
 					return;
@@ -57,6 +68,9 @@
 			var swipe:int = 0;
 			if(game.mousePressed) swipe = game.getMouseSwipe(true);
 			// capture input state
+			// Opposite directions cancel out. The arrow keys work next to the player's own keys, unless in
+			// multiplayer mode, where they belong to the minion.
+			// Letting go of up or down clears it from looking, left and right stay so that there is always a facing
 			if(char == game.player){
 				if(
 					((!game.multiplayer && Key.isDown(Keyboard.UP)) || Key.customDown(Game.UP_KEY) || (swipe & UP)) &&
@@ -136,6 +150,7 @@
 			char.dir = char.actions & (UP | RIGHT | LEFT | DOWN);
 		}
 		
+		/* For the player this only ends confusion, there is no target or patrol to abandon */
 		override public function clear():void {
 			if(char == game.player){
 				if(confusionOverlay.parent) confusionOverlay.parent.removeChild(confusionOverlay);
@@ -145,6 +160,7 @@
 			}
 		}
 		
+		/* Adds confusion time and, for the player, puts up a randomly picked flip of the screen */
 		override public function confuse(delay:int):void {
 			super.confuse(delay);
 			if(char == game.player && !confusionOverlay.parent){
@@ -153,6 +169,8 @@
 			}
 		}
 		
+		/* Copies this frame of the game into the overlay. Called by Game after everything else has rendered.
+		 * The overlay is hidden so that it does not draw itself, the menu and dialogs so that they stay readable */
 		public function renderConfusion():void{
 			confusionOverlay.visible = false;
 			game.gameMenu.visible = false;

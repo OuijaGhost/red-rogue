@@ -22,7 +22,9 @@ rem the hot keys. Ruffle does not map sticks.
 rem
 rem Set REDROGUE_PAD=1 to have the game name controller buttons (a, b, lb) in its prompts
 rem and menus in place of keys.
-rem run in a minimised window: this script has to stay open until the game closes
+
+rem run in a minimised window: this script has to stay open until the game closes. It starts itself
+rem again, and REDROGUE_MIN tells the second copy to carry on instead of doing the same
 if not defined REDROGUE_MIN (
 	set "REDROGUE_MIN=1"
 	rem cmd /c, so that the minimised window closes when the game does
@@ -58,6 +60,8 @@ set "MODE=--fullscreen"
 if defined REDROGUE_WINDOWED set "MODE=--width 1280 --height 720"
 rem a size such as 1280x536 in place of 1
 if defined REDROGUE_WINDOWED for /f "tokens=1,2 delims=x" %%W in ("%REDROGUE_WINDOWED%") do if not "%%X"=="" set "MODE=--width %%W --height %%X"
+rem button names for the prompts only (key code:name). The -B options below do the mapping: change both
+rem together, and in redrogue.sh too
 if "%REDROGUE_PAD%"=="1" set "MODE=%MODE% -Ppad=32:a,70:b,90:x,88:y,67:lb,86:rb,77:lt,49:rt,50:back"
 
 if not defined REDROGUE_FILES set "REDROGUE_FILES=%HERE%files"
@@ -75,5 +79,6 @@ rem the rest are the game's default keys: space is the menu, f z x c v m 1 2 are
 	-B select=key2 ^
 	"%SWF%" > "%REDROGUE_LOG%" 2>&1
 
-rem files saved from the game come out of the player as lines of text: a name, then base64
+rem files saved from the game come out of the player as lines of text: a name, then base64.
+rem a large file comes in several lines with the same name, so each line is appended
 powershell -NoProfile -Command "Get-Content -LiteralPath $env:REDROGUE_LOG | ForEach-Object { if ($_ -match 'REDROGUE-FILE ([A-Za-z0-9_-][A-Za-z0-9._-]*) ([A-Za-z0-9+/=]+)') { $p = Join-Path $env:REDROGUE_FILES $matches[1]; $b = [Convert]::FromBase64String($matches[2]); $s = [IO.File]::Open($p, 'Append'); $s.Write($b, 0, $b.Length); $s.Close() } }"

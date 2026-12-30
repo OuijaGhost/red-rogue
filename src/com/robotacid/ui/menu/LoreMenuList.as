@@ -10,14 +10,21 @@ package com.robotacid.ui.menu {
 	/**
 	 * Manages the Lore section of the menu, updating through use of the identify Effect as well as
 	 * housing the map renderer
-	 * 
+	 *
+	 * Created by GameMenu. Entries for races, weapons and armour all exist from the start, in the order of
+	 * the stats tables, and are hidden and inactive until unlocked. The active flags are what
+	 * UserData.saveSettings() records.
+	 *
+	 * The pages are MenuInfos whose callbacks below draw into the menu's infoTextBox. They read which
+	 * entry to show from the selection of the list.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class LoreMenuList extends MenuList {
 		
 		public var game:Game;
 		public var menu:Menu;
-		public var infoTextBox:TextBox
+		public var infoTextBox:TextBox // belongs to the menu
 		
 		public var racesList:MenuList;
 		public var itemsList:MenuList;
@@ -51,7 +58,7 @@ package com.robotacid.ui.menu {
 			questsList = new QuestMenuList(menu);
 			questsList.loadFromArray(UserData.gameState.quests);
 			
-			mapInfo = new MenuInfo(renderMap, true);
+			mapInfo = new MenuInfo(renderMap, true); // redrawn every frame, the others when shown
 			logInfo = new MenuInfo(renderLog);
 			raceInfo = new MenuInfo(renderRace);
 			weaponInfo = new MenuInfo(renderWeapon);
@@ -59,6 +66,7 @@ package com.robotacid.ui.menu {
 			
 			var option:MenuOption, i:int, unlocked:Boolean;
 			for(i = 0; i < Character.stats["names"].length; i++){
+				// 0 is the rogue
 				unlocked = Boolean(UserData.settings.loreUnlocked.races[i]) || i == 0;
 				option = new MenuOption(Character.stats["names"][i], raceInfo, unlocked);
 				option.recordable = false;
@@ -81,6 +89,7 @@ package com.robotacid.ui.menu {
 			}
 			
 			var mapOption:MenuOption = new MenuOption("map", mapInfo);
+			// recording needs an option to execute, and these pages have none
 			mapOption.recordable = false;
 			var logOption:MenuOption = new MenuOption("log", logInfo);
 			logOption.recordable = false;
@@ -109,6 +118,7 @@ package com.robotacid.ui.menu {
 				option = racesList.options[entity.name];
 				if(!option.active){
 					newLore = true;
+					// the options that lead to the new entry glow as well
 					racesOption.visited = false;
 				}
 			} else if(entity is Item){
@@ -159,7 +169,8 @@ package com.robotacid.ui.menu {
 			}
 		}
 		
-		/* Callback for mapInfo rendering */
+		/* Callback for mapInfo rendering. The name and percentage are drawn first and kept in a buffer, then
+		 * the map is drawn and the text laid over it. The box's own settings are put back afterwards */
 		private function renderMap():void{
 			var textBuffer:BitmapData;
 			var col:uint = infoTextBox.backgroundCol;

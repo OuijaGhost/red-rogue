@@ -42,12 +42,44 @@
 	 * It has extra variables defining references to game menu options
 	 * and it sets up a majority of the core menu elements in the constructor
 	 *
+	 * Game makes one of these and keeps it between games. It is the in-game menu, and also the owner of
+	 * the inventory (inventoryList), the lore and quests (loreList) and the hot keys.
+	 *
+	 * How a choice becomes an action: options carry no code. changeSelection() is called on every move
+	 * and gets the options that could come next ready (labels, active flags). executeSelection() is
+	 * called for an option that leads nowhere, and is one long if / else that compares it with the
+	 * options kept in the variables below. For shared options and lists the choice made one list earlier,
+	 * previousMenuList.options[previousMenuList.selection], says what is meant.
+	 * Other classes (Player, Minion, Sleep, Item) also set active and state on options directly, then
+	 * call update() to redraw.
+	 *
+	 * To add a menu option:
+	 *   1. Declare a public var for it below, next to its relatives.
+	 *   2. Create it in the constructor under MENU OPTIONS. Leave out the target to have it execute, or
+	 *      give it a MenuList to lead to. Set help, recordable = false if no hot key should reach it, and
+	 *      selectionStep if the menu should not return to the trunk afterwards.
+	 *   3. Under OPTION ARRAYS, push it on to the options of the list it belongs in. Put it last if you
+	 *      can: hot keys loaded from the settings follow the position in the list (see HotKeyMap), as do
+	 *      the default hot keys in UserData.initSettings() and the paths in IconButton and MissileButton.
+	 *   4. Add a branch for it to executeSelection().
+	 *
+	 * For an on / off setting, give it onOffList as its target. In place of step 4, add a branch to
+	 * changeSelection() that sets onOffOption.state (0 "turn off" when the setting is on, 1 "turn on" when
+	 * it is off) and calls renderMenu(), and one inside the onOffOption branch of executeSelection() that
+	 * applies onOffOption.state == 1 as the new value. To keep the setting, give it a default in
+	 * UserData.initSettings(), and either write it to UserData.settings and call UserData.push(true) when
+	 * it is applied, or collect it in UserData.saveSettings().
+	 *
+	 * To offer the option on the title screen too, push it in the TitleMenu constructor and repeat the
+	 * branches in TitleMenu, which does not pass anything on to this class.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class GameMenu extends Menu{
 		
 		public var game:Game;
 		
+		// lists
 		public var inventoryList:InventoryMenuList;
 		public var actionsList:MenuList;
 		public var loreList:LoreMenuList;
@@ -59,18 +91,19 @@
 		public var changeRaceList:MenuList;
 		public var portalTeleportList:MenuList;
 		
-		public var sureList:MenuList;
+		public var sureList:MenuList; // no / yes, shared by everything that needs confirming
 		public var soundList:MenuList;
 		public var selectMusicList:MenuList;
-		public var menuMoveList:MenuList;
+		public var menuMoveList:MenuList; // its selection is Menu.moveDelay - 1
 		public var rngSeedList:MenuList;
 		public var seedInputList:MenuInputList;
 		public var upDownList:MenuList;
-		public var onOffList:MenuList;
+		public var onOffList:MenuList; // just onOffOption, shared by most of the settings
 		public var multiplayerList:MenuList;
 		public var recordGifList:MenuList;
 		public var creditsList:MenuList;
 		
+		// options
 		public var inventoryOption:MenuOption;
 		public var actionsOption:MenuOption;
 		public var debugOption:MenuOption;
@@ -78,10 +111,10 @@
 		public var summonOption:MenuOption;
 		public var searchOption:MenuOption;
 		public var disarmTrapOption:MenuOption;
-		public var missileOption:ToggleMenuOption;
+		public var missileOption:ToggleMenuOption; // states SHOOT and THROW, set by Player
 		public var jumpOption:MenuOption;
 		public var sleepOption:ToggleMenuOption;
-		public var minionMissileOption:ToggleMenuOption;
+		public var minionMissileOption:ToggleMenuOption; // states SHOOT and THROW, set by Minion
 		public var minionJumpOption:MenuOption;
 		public var saveGifOption:MenuOption;
 		public var creditsOption:MenuOption
@@ -125,18 +158,22 @@
 		public var overworldPortalOption:MenuOption;
 		public var underworldPortalOption:MenuOption;
 		
-		public var onOffOption:ToggleMenuOption;
+		public var onOffOption:ToggleMenuOption; // state 0 "turn off", 1 "turn on"
 		public var upDownOption:ToggleMenuOption;
 		
-		// temp
+		// address for openURL()
 		public var url:String;
 		
+		// states of the missile options
 		public static const SHOOT:int = 0;
 		public static const THROW:int = 1;
 		
+		// selection in sureList
 		public static const NO:int = 0;
 		public static const YES:int = 1;
 		
+		/* Builds the whole tree: lists, then options, then which options go in which list, and last the hot
+		 * keys from the settings. Needs game.editor, UserData and Key to be ready */
 		public function GameMenu(width:Number, height:Number, game:Game) {
 			this.game = game;
 			super(width, height);
@@ -157,6 +194,7 @@
 			debugList = new MenuList();
 			
 			sureList = new MenuList(Vector.<MenuOption>([
+				// inactive: the only thing to do with a "no" is to step back
 				new MenuOption("no", null, false),
 				new MenuOption("yes")
 			]));
@@ -181,6 +219,7 @@
 				selectMusicList.options.push(new MenuOption(SoundManager.TRACK_NAMES[i]));
 			}
 			selectMusicList.options.push(new MenuOption("playing: default", null, false));
+			// also inactive, highlighting one is enough, see changeSelection()
 			menuMoveList = new MenuList(Vector.<MenuOption>([
 				new MenuOption("1", null, false),
 				new MenuOption("2", null, false),
@@ -336,8 +375,10 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 			trunk.options.push(inventoryOption);
 			trunk.options.push(loreOption);
 			trunk.options.push(optionsOption);
+			// addDebugOption() adds this when it is asked for
 			//trunk.options.push(debugOption);
 			
+			// IconButton and MissileButton rely on the positions in this list
 			actionsList.options.push(searchOption);
 			actionsList.options.push(summonOption);
 			actionsList.options.push(disarmTrapOption);
@@ -345,6 +386,7 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 			actionsList.options.push(jumpOption);
 			actionsList.options.push(sleepOption);
 			
+			// the default hot keys in UserData rely on the positions in this list
 			optionsList.options.push(instructionsOption);
 			optionsList.options.push(fullScreenOption);
 			optionsList.options.push(wideViewOption);
@@ -432,6 +474,9 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 			
 		}
 		
+		/* Called by select() after every move and every update(). Sets up the shared options for what the
+		 * selection is on now, so that the next list is right by the time it is previewed or entered. As it runs
+		 * after select() has drawn the menu, branches that change anything draw it again with renderMenu() */
 		override public function changeSelection():void{
 			
 			if(currentMenuList.options.length == 0) return;
@@ -444,6 +489,7 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 				help.text = option.help;
 			}
 			
+			// giveItemList needs to follow every move from entering it until the trunk is reached again
 			if(currentMenuList == branch[0]){
 				giveItemList.active = false;
 			} else if(currentMenuList == giveItemList){
@@ -453,6 +499,7 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 				giveItemList.update();
 			}
 			
+			// on an item: set up the shared action lists for it. A state of 1 is "unequip"
 			if(option.userData is Item){
 				var item:Item = option.userData;
 				if(item.type == Item.WEAPON){
@@ -464,6 +511,9 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 					
 					// cursed items disable equipping items of that type, they cannot be dropped either (but undead are immune to curses)
 					inventoryList.equipMainOption.active = (
+						// the item must suit the slot, must not itself be stuck to its wearer by a curse, must not
+						// replace a cursed item, and a launcher and a throwable cannot be used together, so a
+						// curse on one also rules out the other
 						(item.range & (Item.MELEE | Item.MISSILE)) &&
 						!(item.user && item.holyState == Item.CURSE_REVEALED && !item.user.undead) &&
 						!(game.player.weapon && game.player.weapon.holyState == Item.CURSE_REVEALED && !game.player.undead) &&
@@ -525,6 +575,7 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 					inventoryList.dropOption.active = game.player.undead || item.holyState != Item.CURSE_REVEALED;
 					
 				} else if(item.type == Item.HEART){
+					// hearts are for the wounded only, but must be selectable whilst recording a hot key
 					if(!hotKeyMapRecord) inventoryList.eatOption.active = game.player.health < game.player.totalHealth;
 					else inventoryList.eatOption.active = true;
 					if(!hotKeyMapRecord) inventoryList.feedMinionOption.active = Boolean(game.minion) && game.minion.health < game.minion.totalHealth;
@@ -536,6 +587,7 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 					inventoryList.eatOption.active = true;
 					inventoryList.feedMinionOption.active = Boolean(game.minion);
 					inventoryList.dropOption.active = true;
+					// these runes cannot be eaten in the overworld or underworld
 					if(item.name == Effect.PORTAL || item.name == Effect.POLYMORPH || item.name == Effect.IDENTIFY || item.name == Effect.CHAOS){
 						inventoryList.eatOption.active = game.map.type != Map.AREA;
 						if(game.minion) inventoryList.feedMinionOption.active = inventoryList.eatOption.active;
@@ -544,6 +596,7 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 				
 				renderMenu();
 				
+			// settings that lead to onOffList: name the choice after what it will do
 			} else if(option == inventoryList.autoSortOption){
 				onOffOption.state = inventoryList.autoSort ? 0 : 1;
 				renderMenu();
@@ -600,6 +653,8 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 				upDownOption.state = game.console.targetScrollDir == 1 ? 0 : 1;
 				renderMenu();
 				
+			// the rune was picked two lists back, runesList still remembers which. Grey out what it
+			// cannot enchant
 			} else if(option == inventoryList.enchantableWeaponsOption){
 				runeName = inventoryList.runesList.options[inventoryList.runesList.selection].userData.name;
 				for(i = 0; i < inventoryList.enchantableWeaponsList.options.length; i++){
@@ -614,9 +669,11 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 				
 			} else if(option == giveItemOption){
 				
+			// takes effect as the selection moves
 			} else if(currentMenuList == menuMoveList){
 				moveDelay = currentMenuList.selection + 1;
 				
+			// the level editor is on from entering its list until stepping back out on to its option
 			} else if(currentMenuList == editorList){
 				game.editor.activate();
 				
@@ -626,13 +683,17 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 			}
 		}
 		
+		/* Carries out the selected option. Called by Menu.stepRight(), for the player or for a hot key, in
+		 * which case the menu may not be on screen. The menu has not moved yet, so currentMenuList is the
+		 * list of the option and previousMenuList the one before it. Where the menu goes afterwards is up to
+		 * the option's selectionStep */
 		override public function executeSelection():void{
 			var option:MenuOption = currentMenuList.options[selection];
 			var item:Item, n:int, i:int, effect:Effect, prevItem:Item, character:Character, throwing:Boolean;
 			var targetLevel:int, targetType:int;
 			var health:Number;
 			
-			// equipping items on the player - toggle logic follows
+			// equipping items on the player or minion - toggle logic follows
 			if(
 				option == inventoryList.equipMainOption ||
 				option == inventoryList.equipThrowOption ||
@@ -672,6 +733,7 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 						}
 					}
 					if(item.type == Item.WEAPON){
+						// launchers and throwables exclude each other
 						if(throwing){
 							if(character.throwable) character.unequip(character.throwable);
 							if(character.weapon && (character.weapon.range & Item.MISSILE)) character.unequip(character.weapon);
@@ -680,6 +742,7 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 							if((item.range & Item.MISSILE) && character.throwable) character.unequip(character.throwable);
 						}
 					}
+					// it may be worn by the other character
 					if(item.user) item.user.unequip(item);
 					character.equip(item, throwing);
 					
@@ -697,6 +760,7 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 			} else if(option == inventoryList.dropOption){
 				item = previousMenuList.options[previousMenuList.selection].userData;
 				if(item.user) item = item.user.unequip(item);
+				// from a stack this returns a copy, so the result must be the one dropped
 				item = inventoryList.removeItem(item);
 				item.dropToMap(game.player.mapX, game.player.mapY);
 				
@@ -707,6 +771,7 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 				game.console.print(game.player.nameToString() + " eats " + item.nameToString());
 				
 				if(item.type == Item.HEART){
+					// a heart heals a share of the health its owner's race would have at the eater's level
 					health = Character.stats["healths"][item.name] + Character.stats["health levels"][item.name] * game.player.level;
 					if(item.name == Character.KOBOLD) health += Character.stats["health levels"][item.name] * game.player.level * game.random.value();
 					health *= Item.HEALTH_PER_HEART;
@@ -753,7 +818,7 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 							Dialog.emptyCallback
 						);
 					}
-				// erasing the shared object
+				// back to the title screen, false keeps the save
 				} else if(previousMenuList.options[previousMenuList.selection] == quitOption){
 					if(!Game.dialog){
 						Game.dialog = new Dialog(
@@ -771,6 +836,7 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 					reset();
 				}
 			
+			// the previous list says which setting this is for. The state is what the label offered, 1 is "turn on"
 			} else if(option == onOffOption){
 				
 				// toggle dogmatic mode
@@ -809,11 +875,13 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 				
 				} else if(previousMenuList.options[previousMenuList.selection] == wideViewOption){
 					UserData.settings.wideView = onOffOption.state != 0;
+					// saved at once, then the view is laid out again
 					UserData.push(true);
 					game.fitStage();
 
 				} else if(previousMenuList.options[previousMenuList.selection] == wholeScaleOption){
 					UserData.settings.wholeScale = onOffOption.state != 0;
+					// the two scaling options exclude each other
 					if(UserData.settings.wholeScale) UserData.settings.smoothScale = false;
 					UserData.push(true);
 					game.fitStage();
@@ -895,7 +963,7 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 					);
 				}
 			
-			// taking a screenshot
+			// saving the log
 			} else if(option == saveLogOption){
 				if(Game.standAlone){
 					saveLog();
@@ -947,6 +1015,7 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 				// don't re-equip items that have changed function
 				if(user && item.location == Item.INVENTORY && item.type == originalType) item = user.equip(item, throwing);
 				
+				// only now, as the lookup of the rune above depends on its option still being there
 				rune = inventoryList.removeItem(rune);
 			
 			// searching
@@ -1016,6 +1085,7 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 			} else if(currentMenuList == changeRaceList){
 				if(previousMenuList.options[previousMenuList.selection] == changeRogueRaceOption){
 					if(game.player.armour && game.player.armour.name == Item.FACE){
+						// a face disguises its wearer, so change what is underneath it instead
 						(game.player.armour as Face).previousName = currentMenuList.selection;
 						game.console.print("changed rogue to " + Character.stats["names"][name]);
 					} else {
@@ -1056,6 +1126,8 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 				game.gameMenu.actionsOption.active = false;
 				game.gameMenu.inventoryOption.active = false;
 				game.gameMenu.update();
+				// arrive as if by the stairs from the level above: the selection is one less than the level, and 0
+				// is the overworld, which is an area
 				Player.previousLevel = editorList.dungeonLevelList.selection;
 				Player.previousPortalType = Portal.STAIRS;
 				Player.previousMapType = Map.MAIN_DUNGEON;
@@ -1065,6 +1137,7 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 				
 			// remapping the ai graph
 			} else if(option == editorList.remapAIGraphOption){
+				// needed after editing the level. The brains are cleared because their paths belong to the old graph
 				Brain.initMapGraph(game.map.bitmap, game.map.stairsDown);
 				for(i = 0; i < Brain.monsterCharacters.length; i++){
 					character = Brain.monsterCharacters[i];
@@ -1144,7 +1217,7 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 		}
 		
 		/* In the event of player death, we need to change the menu to deactivate some options
-		 * and switch over to the DeathMenu
+		 * and switch over to the DeathMenu. Called by Player.death() when there are no lives left
 		 */
 		public function death():void{
 			if(listInBranch(inventoryList)) while(branch.length > 1) stepLeft();
@@ -1158,7 +1231,7 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 			game.menuCarousel.setCurrentMenu(game.deathMenu);
 		}
 		
-		/* Asks, then closes the game */
+		/* Asks, then closes the program. Not to be confused with quitOption, which returns to the title */
 		public function quit():void{
 			if(!Game.dialog){
 				Game.dialog = new Dialog(
@@ -1186,7 +1259,8 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 			}
 		}
 		
-		/* Takes a screen shot of the game (sans menu) and opens a file browser to save it as a png */
+		/* Takes a screen shot of the game (sans menu) and opens a file browser to save it as a png. The picture
+		 * is twice the size of the game's own pixels */
 		private function screenshot():void{
 			visible = false;
 			if(Game.dialog) Game.dialog.visible = false;
@@ -1197,12 +1271,12 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 			visible = true;
 		}
 		
-		/* Takes a screen shot of the game (sans menu) and opens a file browser to save it as a png */
+		/* Saves the console log as a text file */
 		private function saveLog():void{
 			FileManager.save(game.console.log, "log.txt");
 		}
 		
-		/* Whenever armour of indifference is removed it is destroyed */
+		/* Whenever armour of indifference is removed it is destroyed. Returns null, to replace the caller's item */
 		private function indifferenceCrumbles(item:Item, user:Character):Item{
 			game.console.print("indifference crumbles");
 			Game.renderer.createDebrisRect(user.collider, 0, 10, Renderer.STONE);
@@ -1210,7 +1284,8 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 			return null;
 		}
 		
-		/* Callback for seed input */
+		/* Callback for seed input. An empty entry becomes 0, which means a random seed. The seed is used from
+		 * the next new game */
 		private function seedInputCallback(inputList:MenuInputList):void{
 			Map.seed = uint(inputList.input);
 			trace("new seed: " + Map.seed);
@@ -1231,6 +1306,8 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 				);
 			}
 		}
+		/* Second half of copyRngSeed(), separate because a browser only allows access to the clipboard in
+		 * answer to a key press */
 		private function seedCopyCallback():void{
 			var seed:String = String(Map.random.seed);
 			try{
@@ -1250,7 +1327,8 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 			if(game.console) game.console.print((Game.standAlone ? "rng seed " : "copied seed ") + seed);
 		}
 
-		/* Teleport the player to a given portal */
+		/* Teleport the player to a given portal, described by its Portal type and where it leads to. Does nothing
+		 * when there is no such portal on this level */
 		private function teleportToPortal(type:int, targetLevel:int, targetType:int):void{
 			var i:int, portal:Portal;
 			for(i = 0; i < game.portals.length; i++){
@@ -1269,6 +1347,7 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 				for(r = 0; r < game.map.height; r++){
 					for(c = 0; c < game.map.width; c++){
 						entity = game.mapTileManager.mapLayers[MapTileManager.ENTITY_LAYER][r][c];
+						// parts of the level that are not active hold ids or stored objects here
 						if(entity){
 							if(entity is Portal){
 								portal = entity as Portal;
@@ -1298,6 +1377,7 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 			}
 		}
 		
+		/* A fixed set of enchanted armour for testing */
 		private function giveDebugEquipment():void{
 			var xmls:Array = [
 				<item type={Item.ARMOUR} name={Item.INDIFFERENCE} level={20}>
@@ -1342,7 +1422,9 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 			}
 		}
 		
-		/* Called when a character equips the balrog's face */
+		/* Called when a character equips the balrog's face, and the player accepts the warning. The wearer dies
+		 * for good and the balrog appears in their place. This is remembered in the settings, so it lasts beyond
+		 * the current game */
 		private function consumeCharacter():void{
 			// determine who equipped the item
 			var character:Character;
@@ -1367,6 +1449,7 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 				// brick the appropriate character
 				if(character == game.player){
 					UserData.settings.playerConsumed = true;
+					// no extra life may bring the rogue back
 					if(game.lives.value) game.lives.value = 0;
 					var focusPromptParent:DisplayObjectContainer = game.focusPrompt.parent;
 					if(focusPromptParent) focusPromptParent.removeChild(game.focusPrompt);
@@ -1389,7 +1472,7 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 			}
 		}
 		
-		/* Add the debugging menu */
+		/* Add the debugging menu to the trunks of this menu and the two that can replace it. Safe to call again */
 		public function addDebugOption():void{
 			if(!debugOption.active){
 				branch[0].options.push(debugOption);
@@ -1406,6 +1489,7 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 			}
 		}
 		
+		/* Loads a settings file, called when the warning is accepted */
 		public function loadSettings():void{
 			UserData.loadSettingsFile(restartPrompt);
 		}
@@ -1421,7 +1505,11 @@ seedOption = new MenuOption("set rng seed", seedInputList);
 			}
 		}
 		
-		/* Resets the game and the GameMenu for a new play session */
+		/* Resets the game and the GameMenu for a new play session
+		 *
+		 * hard also erases the saved data, settings and lore included. newGame false keeps the saved game, for
+		 * returning to the title. Game.reset() builds the screen for game.state, so set that beforehand if
+		 * it has to change */
 		public function reset(hard:Boolean = false, newGame:Boolean = true):void{
 			if(hard) {
 				loreList.reset();

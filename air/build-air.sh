@@ -25,17 +25,20 @@ swf="$1"; out="$2"
 adt() { java -jar "$AIR_HOME/lib/adt.jar" "$@"; }
 
 cert="$here/local-cert.p12"
+# not a secret: it only opens the certificate made just below, which never leaves this computer
 pass="redrogue-local"
 if [ ! -f "$cert" ]; then
   adt -certificate -cn "Red Rogue local build" -validityPeriod 25 2048-RSA "$cert" "$pass"
 fi
 
+# only what goes in the package is copied to a scratch folder, which is removed at the end
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 cp "$swf" "$work/game.swf"
 cp -r "$here/icons" "$work/icons"
 cp "$here/redrogue-app.xml" "$work/redrogue-app.xml"
 
+# the output folder is replaced whole: do not point it at a folder that holds anything else
 rm -rf "$out"
 adt -package -storetype pkcs12 -keystore "$cert" -storepass "$pass" \
   -target bundle "$out" "$work/redrogue-app.xml" -C "$work" game.swf icons

@@ -7,37 +7,46 @@ package com.robotacid.engine {
 	
 	/**
 	 * An entity that copies itself to adjacent squares like a flood fill, then applies effects to characters
-	 * 
+	 *
 	 * With each copy, damage is applied, during expansion, push is applied
-	 * 
+	 *
+	 * Each instance is the blast on one tile. Damage is dealt once, in the constructor. After EXPAND_SPAWN
+	 * frames it creates an Explosion with the same id on each free neighbour. A shared map of ids stops one
+	 * blast from visiting a tile twice.
+	 *
+	 * Kept in Game.explosions, and always live: they are not part of the MapTileManager
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class Explosion extends Entity {
 		
-		public var id:int;
+		public var id:int; // shared by all tiles of one blast
 		public var damage:Number;
-		public var sender:Character;
-		public var item:Item;
-		public var ignore:int;
+		public var sender:Character; // gets the credit and any leeched health, may be null
+		public var item:Item; // the bomb, its enchantments are applied too. May be null
+		public var ignore:int; // Collider flags of characters that are not hurt
 		
-		private var count:int;
-		private var dirs:int;
-		private var expandFrame:int;
+		private var count:int; // tiles left to spread
+		private var dirs:int; // neighbours this blast spreads to
+		private var expandFrame:int; // age in frames
 		
+		// the [y][x] map holds the id of the last blast on each tile, sizes are in tiles
 		public static var idCount:int = 1;
 		public static var mapWidth:int;
 		public static var mapHeight:int;
 		public static var map:Vector.<Vector.<int>>;
 		
 		// temp
+		// note: shared by all instances, also when one explosion sets off another
 		private static var i:int;
+		// the 3x3 tiles around a blast, and a single tile, both in pixels
 		private static var getRect:Rectangle = new Rectangle(0, 0, SCALE * 3, SCALE * 3);
 		private static var pushRect:Rectangle = new Rectangle(0, 0, SCALE, SCALE);
 		
 		public static const WALL:int = -1;
-		public static const EXPAND_SPAWN:int = 8;
+		public static const EXPAND_SPAWN:int = 8; // frame at which it spreads
 		public static const EXPAND_TOTAL_FRAMES:int = 11;
-		public static const EXPAND_SPEED:Number = 2;
+		public static const EXPAND_SPEED:Number = 2; // push in pixels per frame, added every frame
 		
 		public static const UP:int = 1;
 		public static const RIGHT:int = 2;
@@ -46,6 +55,8 @@ package com.robotacid.engine {
 		
 		public static const SOUNDS:Array = ["bomb1", "bomb2", "bomb3"];
 		
+		/* Pass 0 for id to start a new blast. mapX and mapY are in tiles, delay is how many tiles far it
+		 * spreads (not a time). Adds itself to the game */
 		public function Explosion(id:int, mapX:int, mapY:int, delay:int, damage:Number, sender:Character = null, item:Item = null, ignore:int = 0) {
 			super(null, true, false);
 			
@@ -82,11 +93,13 @@ package com.robotacid.engine {
 			for(i = 0; i < colliders.length; i++){
 				character = colliders[i].userData as Character;
 				if(character && character.active){
+					// gates are destroyed whatever the damage
 					if(character.type == Character.GATE){
 						character.death("explosion");
 						game.console.print("gate destroyed by explosion");
 						
 					} else if(
+						// these states can't be interrupted
 						character.state != Character.QUICKENING &&
 						character.state != Character.ENTERING &&
 						character.state != Character.EXITING
@@ -101,6 +114,7 @@ package com.robotacid.engine {
 						}
 						// blessed weapon? roll for smite
 						if(item && item.holyState == Item.BLESSED && game.random.value() < Character.SMITE_PER_LEVEL * item.level){
+							// away from the direction it is facing
 							character.smite((character.looking & Collider.LEFT) ? Collider.RIGHT : Collider.LEFT, hitDamage * 0.5);
 							// half of hitDamage is transferred to the smite state
 							hitDamage *= 0.5;
@@ -125,6 +139,7 @@ package com.robotacid.engine {
 			game.soundQueue.addRandom("smite", SOUNDS, 10);
 		}
 		
+		/* Pushes characters outwards until the end of the animation, and spreads on the way */
 		override public function main():void {
 			if(expandFrame >= EXPAND_TOTAL_FRAMES){
 				active = false;
@@ -207,6 +222,7 @@ package com.robotacid.engine {
 			}
 		}
 		
+		/* Draws the blast in the middle of the tile and one moving flame per direction. The blits are shared */
 		override public function render():void {
 			var cx:Number = -renderer.bitmap.x + (mapX + 0.5) * SCALE;
 			var cy:Number = -renderer.bitmap.y + (mapY + 0.5) * SCALE;
@@ -237,6 +253,7 @@ package com.robotacid.engine {
 			}
 		}
 		
+		/* Clears the id map for a new level, sizes are in tiles. Must be called before the first explosion */
 		public static function initMap(width:int, height:int):void{
 			map = new Vector.<Vector.<int>>();
 			var r:int, c:int;

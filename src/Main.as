@@ -22,7 +22,11 @@ package {
 	
 	/**
 	 * Wrapper that activates mobile version of the game
-	 * 
+	 *
+	 * An alternative document class that uses AIR classes directly. build.sh compiles Preloader.as, not
+	 * this. Under AIR the Preloader build sets itself up for a phone in Game.addedToStage() instead.
+	 * The commented out blocks below are earlier ways of saving and suspending, kept for reference.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class Main extends Sprite {
@@ -37,6 +41,7 @@ package {
 			// touch or gesture?
 			Multitouch.inputMode = MultitouchInputMode.TOUCH_POINT;
 			
+			// must be set before the Game makes its buttons, which look for these hooks in their constructors
 			MenuButton.addListeners = addTouchListeners;
 			MissileButton.addListeners = addTouchListeners;
 			MenuButton.removeListeners = removeTouchListeners;
@@ -57,7 +62,9 @@ package {
 			//UserData.fileLoadCallback = settingsLoad;
 			//UserData.fileSaveCallback = settingsSave;
 			
+			// MOBILE with Game.touch left false: a fixed 2x picture that does not follow the size of the window
 			Game.MOBILE = true;
+			// Game.init() runs from addChild(), by which time "game" is assigned for addTouchListeners() to use
 			game = new Game();
 			addChild(game);
 			
@@ -66,16 +73,20 @@ package {
 			stage.fullScreenSourceRect = new Rectangle(0, 0, Game.WIDTH, Game.HEIGHT);
 		}
 		
+		/* Hook for the on-screen buttons: press on the button itself, release anywhere on the stage. The
+		 * listeners are weak, so a forgotten button can still be garbage collected */
 		public function addTouchListeners(instance:MovieClip):void{
 			instance.addEventListener(TouchEvent.TOUCH_BEGIN, instance.onMouseDown, false, 0, true);
 			game.stage.addEventListener(TouchEvent.TOUCH_END, instance.onMouseUp, false, 0, true);
 		}
 		
+		/* Undoes addTouchListeners(), called when a button is destroyed */
 		public function removeTouchListeners(instance:MovieClip):void{
 			instance.removeEventListener(TouchEvent.TOUCH_BEGIN, instance.onMouseDown);
 			game.stage.removeEventListener(TouchEvent.TOUCH_END, instance.onMouseUp);
 		}
 		
+		/* The app was sent to the background. Does nothing at present */
 		private function deactivate(e:Event):void {
 			// auto-close
 			//Game.game.saveProgress(true);

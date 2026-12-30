@@ -19,6 +19,11 @@ NAME = "Red Rogue"
 
 
 def parse(b, i):
+    """Reads one map of Steam's binary "vdf" format from position i. Returns (fields, next position).
+
+    Each field is a type byte, a name ending in a zero byte, and a value: type 0 is another map,
+    1 a string ending in a zero byte, 2 a 32 bit number. A lone type 8 ends the map.
+    Fields are kept as a list of (type, name, value), so their order survives being written back."""
     out = []
     while True:
         t = b[i]; i += 1
@@ -37,6 +42,7 @@ def parse(b, i):
 
 
 def dump(items):
+    """The reverse of parse()."""
     o = b""
     for t, key, val in items:
         o += bytes([t]) + key.encode("utf-8") + b"\0"
@@ -50,6 +56,7 @@ def dump(items):
 
 
 def field(entry, name):
+    """The value of a field by its lower case name, or None. Steam varies the case of names."""
     for t, key, val in entry:
         if key.lower() == name:
             return val
@@ -115,9 +122,12 @@ def main():
         sys.exit("launcher not found: " + launcher)
     exe = '"%s"' % launcher
     start = '"%s/"' % os.path.dirname(launcher)
+    # the id Steam tools give a non-Steam game: a checksum of its command and name, top bit set.
+    # library pictures are found by this number
     appid = zlib.crc32((exe + NAME).encode()) | 0x80000000
 
     configs = sorted(glob.glob(os.path.join(a.steam, "userdata", "*", "config")))
+    # user "0" is not a real account
     configs = [c for c in configs if os.path.basename(os.path.dirname(c)) != "0"]
     if not configs:
         sys.exit("no Steam user found under " + a.steam)

@@ -8,6 +8,9 @@
 	* Accounts for Blit being projected onto tracking the viewport and
 	* self terminates after animation is complete
 	*
+	* Made by Renderer.addFX() and kept in Renderer.fx, which calls main() on each every frame and drops
+	* those that are no longer active. As a Point its own x and y are its position, in level pixels.
+	*
 	* @author Aaron Steed, robotacid.com
 	*/
 	public class FX extends Point{
@@ -16,10 +19,13 @@
 		public static var renderer:Renderer;
 		
 		public var blit:BlitRect;
+		// the frame to draw next, below 0 while waiting out a delay
 		public var frame:int;
 		public var active:Boolean;
+		// bitmapData is what is drawn on, bitmap is where that is in the level (see Renderer)
 		public var bitmap:DisplayObject;
 		public var bitmapData:BitmapData;
+		// added to the position each frame, or null to stay still
 		public var dir:Point;
 		public var looped:Boolean;
 		
@@ -34,6 +40,8 @@
 			active = true;
 		}
 		
+		/* Sets this up as if new, to use an old object again instead of making one. Takes what the constructor
+		 * takes */
 		public function recycle(x:Number, y:Number, blit:BlitRect, bitmapData:BitmapData, bitmap:DisplayObject, dir:Point = null, delay:int = 0, looped:Boolean = false):void {
 			this.x = x;
 			this.y = y;
@@ -46,6 +54,7 @@
 			active = true;
 		}
 		
+		/* Draws the current frame and moves on. The position moves during a delay too */
 		public function main():void {
 			if(frame > -1){
 				blit.x = ( -bitmap.x) + x;

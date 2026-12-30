@@ -14,16 +14,26 @@
 	* Ideal for particles, but not for complex animated characters or large animations
 	* Also operates as a super class to BlitSprite
 	*
+	* A blit is copied straight into a BitmapData instead of living on the display list. This one is a
+	* rectangle of a single colour. One blit is shared by many users: set x and y, then call render().
+	*
+	* The family: BlitRect (colour) > BlitSprite (image) > BlitClip (animation), which CogRectBlit and
+	* WritingBlit extend, and BlitRect > FadingBlitRect.
+	*
 	* @author Aaron Steed, robotacid.com
 	*/
 	public class BlitRect {
 		
+		// x, y is where to draw in the destination. dx, dy is from there to the top left of the image, which
+		// allows for graphics that are not drawn around their top left corner
 		public var x:int, y:int, width:int, height:int;
 		public var dx:int, dy:int;
 		public var rect:Rectangle;
+		// 0xAARRGGBB
 		public var col:uint;
 		public var totalFrames:int;
 		
+		// a shared temporary, only good until the next render()
 		public static var p:Point = new Point();
 		
 		public function BlitRect(dx:int = 0, dy:int = 0, width:int = 1, height:int = 1, col:uint = 0xFF000000) {
@@ -36,6 +46,8 @@
 			totalFrames = 1;
 			rect = new Rectangle(x, y, width, height);
 		}
+		/* Draws at x, y. frame is for the animated subclasses. Note that fillRect() replaces what is there, an
+		 * alpha in the colour is not blended */
 		public function render(destination:BitmapData, frame:int = 0):void{
 			rect.x = x + dx;
 			rect.y = y + dy;
@@ -58,6 +70,10 @@
 		 * should appear on and render to as many as required to compensate for tiling
 		 *
 		 * bitmaps is a 2d Vector of tiled bitmapdatas
+		 *
+		 * scale is the width and height of each bitmap in pixels. Works around an old limit on the size of a
+		 * bitmap in the Flash player. x and y are positions on the whole plane. Assumes this is smaller than
+		 * a bitmap
 		 */
 		public function multiRender(bitmaps:Vector.<Vector.<Bitmap>>, scale:int = 2880, frame:int = 0):void{
 			var invScale:Number = 1.0 / scale;
@@ -136,6 +152,8 @@
 		/* Creates an array of bitmaps to render to stitched together to compensate for the minimum bitmap size
 		 *
 		 * holder is the Sprite that will stand as parent to all these bitmaps
+		 *
+		 * Returned as [row][column]. Those at the right and bottom are cut down to fit width and height
 		 */
 		public static function createMultiRenderArray(width:int, height:int, holder:Sprite, scale:int = 2880):Vector.<Vector.<Bitmap>>{
 			var w:int = Math.ceil(width / scale);

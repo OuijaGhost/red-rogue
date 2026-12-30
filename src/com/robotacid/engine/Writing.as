@@ -13,33 +13,41 @@ package com.robotacid.engine {
 	
 	/**
 	 * Messages left by the Balrog and Minion on the walls of the dungeons.
-	 * 
+	 *
 	 * Some messages have special powers
-	 * 
+	 *
+	 * Placed by Map.createWritings(), which picks texts from story.json. The strange letters on the wall are
+	 * painted into the background once per level by renderWritings(). The entity itself is invisible, it
+	 * waits for the player to press up and prints the text to the console
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class Writing extends Entity {
 		
 		public var text:String;
+		// where the text is in story, story[level][index]. level starts at 0 for the first dungeon level
 		public var level:int;
 		public var index:int;
-		public var rect:Rectangle;
-		public var firstReading:Boolean;
+		public var rect:Rectangle; // 3 tiles wide, in pixels, where it can be read from
+		public var firstReading:Boolean; // becomes true once it has been read
 		
-		private var read:Boolean;
+		private var read:Boolean; // already read during this press of up
 		
+		// all writings on the current level, emptied by Map.createWritings()
 		public static var writings:Vector.<Writing>;
+		// [level][index] like story, each a comma separated list of letter shapes, see getCode()
 		public static var storyCharCodes:Array;
 		
 		// names
 		public static const MESSAGE:int = 0;
-		public static const ELBERETH:int = 1;
+		public static const ELBERETH:int = 1; // scares off monsters
 		
-		public static const CHAR_TOTAL:int = 7;
+		public static const CHAR_TOTAL:int = 7; // letters per writing, whatever the length of the text
 		
 		[Embed(source = "story.json", mimeType = "application/octet-stream")] public static var storyData:Class;
 		public static var story:Array;
 		
+		/* mapX and mapY are in tiles, the middle of the writing. The caller has to set mapZ */
 		public function Writing(mapX:int, mapY:int, text:String, level:int, index:int) {
 			this.mapX = mapX;
 			this.mapY = mapY;
@@ -101,7 +109,10 @@ package com.robotacid.engine {
 			//Game.debug.drawRect(rect.x, rect.y, rect.width, rect.height);
 		}
 		
-		/* Pre-render the writing graphics to the block layer */
+		/* Pre-render the writing graphics to the background bitmap
+		 *
+		 * Called by Game.setLevel() before the background is copied to start off the block layer, so that they
+		 * show there as well */
 		public static function renderWritings():void{
 			var i:int;
 			var writing:Writing, chars:Array;
@@ -120,6 +131,8 @@ package com.robotacid.engine {
 			}
 		}
 		
+		/* Reads the story texts and gives each a random set of letters. Must be called before the first level is
+		 * made. The same state of random gives the same letters */
 		public static function createStoryCharCodes(random:Rng):void{
 			
 			var byteArray:ByteArray = new storyData();
@@ -140,7 +153,10 @@ package com.robotacid.engine {
 			}
 		}
 		
-		/* Create a random sequence of shapes - a set code for "elbereth" is predetermined */
+		/* Create a random sequence of shapes - a set code for "elbereth" is predetermined
+		 *
+		 * Returns CHAR_TOTAL numbers separated by commas, each a set of WritingBlit flags. Call it once without
+		 * a text to make elberethCode */
 		public static function getCode(random:Rng, str:String = ""):String{
 			if(str == "elbereth") return elberethCode;
 			var i:int;

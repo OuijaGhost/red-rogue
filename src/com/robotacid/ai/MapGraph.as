@@ -6,22 +6,37 @@ package com.robotacid.ai {
 	/**
 	 * Provides a searchable graph for the Brain object
 	 *
+	 * One Node for each tile that a character can be in: on top of any surface, on ladders, and in the air
+	 * next to a surface, where one steps off a ledge. A tile with nothing below it and no such neighbour has
+	 * no node. Built from the colours of the MapBitmap when a level starts, so it does not know of anything
+	 * that changes later. Trap adds the hole it makes to "nodes" by hand.
+	 *
+	 * There are two copies of the graph. "nodes" is for searching with getPathTo() and getPathAway().
+	 * "escapeNodes" is worked out once and gives the way to the exit from anywhere (see getEscapeNode).
+	 *
+	 * WallWalkGraph is the version for characters that pass through walls.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class MapGraph{
 		
+		// size in tiles
 		public var width:int;
 		public var height:int;
+		// [row][column] in tiles, null where there is no node
 		public var nodes:Vector.<Vector.<Node>>;
 		public var escapeNodes:Vector.<Vector.<Node>>;
 		
 		// A* vars
+		// number of the current search, compared with Node.openId and closedId
 		private var searchId:int;
 		private var open:Vector.<Node>;
 		
 		// temp vars
 		private var node:Node;
 		
+		/* Builds the graph from one pixel per tile. exitPos is the tile of the exit, null for a level without one,
+		 * which leaves the escape graph unusable */
 		public function MapGraph(bitmap:MapBitmap, exitPos:Pixel) {
 			searchId = 0;
 			nodes = new Vector.<Vector.<Node>>();
@@ -39,6 +54,9 @@ package com.robotacid.ai {
 			}
 			// there is a node on every surface and ladder, and on nodes in space adjacent to surfaces
 			var pixels:Vector.<uint> = bitmap.bitmapData.getVector(bitmap.bitmapData.rect);
+			// The top and bottom rows are left out. Pixels are a flat list: i + width is the tile below.
+			// The three blocks of the test are: a floor below, a floor below the tile to the right, and to the left.
+			// A PIT is a trap that has not opened yet, so it counts as floor
 			for(i = width; i < pixels.length - width; i++){
 				if(
 					(
@@ -80,7 +98,10 @@ package com.robotacid.ai {
 			if(exitPos) connectEscapeNodes(escapeNodes[exitPos.y][exitPos.x]);
 		}
 		
-		/* Create connections between the nodes based on the navigation behaviour desired */
+		/* Create connections between the nodes based on the navigation behaviour desired
+		 *
+		 * Called by the constructor, WallWalkGraph extends it. "pixels" is the MapBitmap as a flat list.
+		 * Every connection in "nodes" is added backwards to "escapeNodes", apart from the dive connections */
 		public function connectNodes(pixels:Vector.<uint>):void{
 			// connect the nodes
 			var r:int, c:int, n:int, i:int;
@@ -95,6 +116,7 @@ package com.robotacid.ai {
 						// we only look right and down
 						connection = nodes[r][c + 1];
 						escapeConnection = escapeNodes[r][c + 1];
+						// having something under your feet is needed to walk sideways, in the air you can only fall
 						if(connection){
 							// check for cliff nodes, they are one way only
 							if(pixels[n + width] != MapBitmap.EMPTY){
@@ -112,6 +134,7 @@ package com.robotacid.ai {
 						if(
 							pixels[n + width] == MapBitmap.LEDGE || pixels[n + width] == MapBitmap.EMPTY
 						){
+							// connect to the first node below, however far down
 							for(i = r + 1; i < height; i++){
 								if(nodes[i][c]){
 									node.connections.push(nodes[i][c]);
@@ -140,6 +163,7 @@ package com.robotacid.ai {
 			for(r = 1; r < height - 1; r++){
 				for(c = 1; c < width - 1; c++){
 					n = c + r * width;
+					// needs open space above, here and below
 					node = nodes[r][c];
 					if(
 						node &&
@@ -147,6 +171,7 @@ package com.robotacid.ai {
 						pixels[n + width] != MapBitmap.WALL && pixels[n + width] != MapBitmap.PIT &&
 						pixels[n - width] != MapBitmap.WALL && pixels[n - width] != MapBitmap.PIT
 					){
+						// follow the diagonal until it reaches a node. Stops at walls, and at walls just above the diagonal
 						// walk down right
 						walkC = c + 1;
 						walkR = r + 1;
@@ -184,7 +209,11 @@ package com.robotacid.ai {
 			}
 		}
 		
-		/* Creates a directed graph leading towards the level's exit */
+		/* Creates a directed graph leading towards the level's exit
+		 *
+		 * Searches outwards from the exit over the reversed connections, nearest node first. Afterwards each
+		 * node keeps a single connection: to the next node on the way to the exit. The exit itself, and nodes
+		 * that can't reach it, keep none */
 		public function connectEscapeNodes(exit:Node):void{
 			
 			var i:int, j:int, r:int, c:int, lowest:int, escapeNode:Node;
@@ -196,6 +225,8 @@ package com.robotacid.ai {
 			open = new Vector.<Node>();
 			open.push(exit);
 			
+			// note: searchId is still 0 here, so setting closedId to 0 below also counts as closed for this search.
+			// Each node is therefore given a parent once, by the first node to reach it
 			while(open.length){
 				
 				// get lowest cost open node
@@ -245,13 +276,20 @@ package com.robotacid.ai {
 		/* Returns a vector of nodes describing a route from the start Node to the finish Node
 		 *
 		 * This algorithm is an implementation of A* with tagging optimisations and a cut off
-		 * defined by the variable steps - limiting the search duration eases cpu load */
+		 * defined by the variable steps - limiting the search duration eases cpu load
+		 *
+		 * The route is listed backwards: the first step to take is the last element, and start is not in it.
+		 * When steps run out it leads to the visited node nearest to the finish. If that is the start, the result
+		 * is the start on its own. Returns null when start or finish is null, or they are the same.
+		 *
+		 * allowDiagonals set to false leaves out the dive connections */
 		public function getPathTo(start:Node, finish:Node, steps:int = 10, allowDiagonals:Boolean = true):Vector.<Node> {
 			
 			// the searchId allows the algorithm to mark Nodes as closed or open instead
 			// of adding them to arrays and sifting through those arrays all the time
 			searchId++;
 			
+			// a null start happens in mid air, away from any ledge
 			if(start == finish || !start || !finish) return null;
 			
 			var i:int, j:int, c:int, lowest:int;
@@ -292,6 +330,7 @@ package com.robotacid.ai {
 				for(j = 0; j < current.connections.length; j++){
 					adjacentNode = current.connections[j];
 					if(adjacentNode.closedId != searchId){
+						// a dive connection is the only kind that changes both x and y
 						if(!allowDiagonals && adjacentNode.x != current.x && adjacentNode.y != current.y) adjacentNode.closedId = searchId;
 						else if(adjacentNode.openId != searchId) {
 							open.push(adjacentNode);
@@ -334,8 +373,11 @@ package com.robotacid.ai {
 		 * This algorithm, we'll call Brown*, is simply A* but with the heuristic rearranged to send
 		 * the path efficiently away from the target. Because the goal is unknown, it would require
 		 * a search of the entire map to satisfy a Brown* search.
-		 * 
-		 * For this reason, KEEP THE SEARCH STEPS LOW, it will use all of them, unlike A* */
+		 *
+		 * For this reason, KEEP THE SEARCH STEPS LOW, it will use all of them, unlike A*
+		 *
+		 * The route is listed backwards, as in getPathTo(). It leads to the visited node farthest from the target.
+		 * If there is nowhere to go the result is the start on its own. Returns null when start or target is null */
 		public function getPathAway(start:Node, target:Node, steps:int = 10, allowDiagonals:Boolean = true):Vector.<Node> {
 			
 			// the searchId allows the algorithm to mark Nodes as closed or open instead
@@ -348,6 +390,8 @@ package com.robotacid.ai {
 			var current:Node, adjacentNode:Node;
 			
 			start.setH(target);
+			// any other node counts as farther away than the start, so a route is found even if it has to
+			// begin by going nearer to the target
 			start.h = -start.h;
 			start.g = 0;
 			open = new Vector.<Node>();
@@ -380,6 +424,7 @@ package com.robotacid.ai {
 				for(j = 0; j < current.connections.length; j++){
 					adjacentNode = current.connections[j];
 					if(adjacentNode.closedId != searchId){
+						// note: closing the node shuts it out of the whole search, also for routes that reach it without a dive
 						if(!allowDiagonals && adjacentNode.x != current.x && adjacentNode.y != current.y) adjacentNode.closedId = searchId;
 						else if(adjacentNode.openId != searchId) {
 							open.push(adjacentNode);
@@ -416,7 +461,8 @@ package com.robotacid.ai {
 			return path;
 		}
 		
-		/* Chooses a node at random in the hope that it might lead somewhere */
+		/* Chooses a node at random in the hope that it might lead somewhere
+		 * Returns a neighbour of start, null if it has none */
 		public function getRandomNode(start:Node, random:Rng):Node{
 			if(start.connections.length == 1) return start.connections[0];
 			else if(start.connections.length == 0) return null;
@@ -424,13 +470,14 @@ package com.robotacid.ai {
 		}
 		
 		/* Chooses the next node in the escape graph (leading towards the exit)
-		 * "start" is a node in the escapeNodes */
+		 * "start" is a node in the escapeNodes. Returns null at the exit, or where there is no way to it */
 		public function getEscapeNode(start:Node):Node{
 			if(start.connections.length) return start.connections[0];
 			return null;
 		}
 		
-		/* Diagnositic illustration of the AI graph for the map */
+		/* Diagnositic illustration of the AI graph for the map, drawn by the Editor
+		 * scale is pixels per tile, topLeft and bottomRight are the tiles to show, both included */
 		public function drawGraph(nodes:Vector.<Vector.<Node>>, gfx:Graphics, scale:Number, topLeft:Pixel, bottomRight:Pixel):void{
 			var r:int, c:int, i:int;
 			for(r = topLeft.y; r <= bottomRight.y; r++){

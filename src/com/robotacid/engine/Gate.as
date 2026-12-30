@@ -20,16 +20,27 @@
 	
 	/**
 	 * A standing collider that can be raised or destroyed
-	 * 
+	 *
+	 * It is a Character so that it can be attacked like one, but the only things it does with that are in
+	 * applyDamage(). name decides how it opens:
+	 *
+	 * - RAISE: each hit lifts it a quarter further, after a pause it falls shut
+	 * - LOCK: opens for good when hit by a player who carries the key
+	 * - PRESSURE: meant for a pressure pad. Map does not place this one yet, only the editor does
+	 * - CHAOS: opens and closes on its own
+	 *
+	 * Placed by Map.createGates(). A gate that is shut and is not CHAOS needs no updates, callMain is off
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class Gate extends Character{
 		
 		private var minimapFeature:MinimapFX;
-		private var openY:Number;
-		private var raiseHits:int;
-		private var holdCount:int;
-		private var fleeRect:Rectangle;
+		private var openY:Number; // collider.y when fully open, one tile above the closed position
+		private var raiseHits:int; // hits taken by a RAISE gate since it last closed
+		private var holdCount:int; // frames until it moves again
+		private var fleeRect:Rectangle; // the doorway, characters in it run when the gate closes
+		// the two cogs above the gate: distance from the center in pixels, animation frame
 		private var cogDisplacement:int;
 		private var cogFrame:int;
 		
@@ -37,14 +48,14 @@
 		
 		private var i:Number;
 		
-		private static var dist:Number;
+		private static var dist:Number; // from openY down to the gate, 0 is open, SCALE is closed
 		
 		// gate states
 		public static const OPEN:int = 1;
 		public static const OPENING:int = 2;
 		public static const CLOSED:int = 3;
 		public static const CLOSING:int = 4;
-		public static const RETIRING:int = 5;
+		public static const RETIRING:int = 5; // a LOCK gate putting its cogs away before it falls apart
 		
 		// names
 		public static const RAISE:int = 0;
@@ -56,12 +67,14 @@
 		public static const DEATH_SOUNDS:Array = ["stoneDeath1", "stoneDeath2", "stoneDeath3", "stoneDeath4"];
 		public static const PRY_SOUNDS:Array = ["gatePry1", "gatePry2", "gatePry3", "gatePry4"];
 		
-		public static const SPEED:Number = 2;
+		public static const SPEED:Number = 2; // pixels per frame
 		public static const RAISE_HIT_TOTAL:int = 4;
-		public static const RAISE_STEP:Number = SCALE / RAISE_HIT_TOTAL;
-		public static const HOLD_DELAY:int = 30;
-		public static const STOMP_DAMAGE_RATIO:Number = 1 / 10;
+		public static const RAISE_STEP:Number = SCALE / RAISE_HIT_TOTAL; // pixels lifted per hit
+		public static const HOLD_DELAY:int = 30; // frames
+		public static const STOMP_DAMAGE_RATIO:Number = 1 / 10; // of the total health of whoever it lands on
 		
+		/* x and y are the top left of the tile in pixels, name is one of the kinds above. The caller has to set
+		 * mapX, mapY and mapZ */
 		public function Gate(x:Number, y:Number, name:int) {
 			
 			if(name == RAISE) gfx = new RaiseGateMC();
@@ -88,9 +101,11 @@
 			addToEntities = true;
 		}
 		
+		/* Exactly one tile, whatever the graphic. Ignores properties, ignoreProperties and state */
 		override public function createCollider(x:Number, y:Number, properties:int, ignoreProperties:int, state:int = 0, positionByBase:Boolean = true):void {
 			collider = new Collider(x, y, Game.SCALE, Game.SCALE, Game.SCALE, Collider.CHARACTER | Collider.SOLID | Collider.GATE, Collider.CORPSE | Collider.ITEM | Collider.WALL | Collider.CHAOS | Collider.GATE | Collider.HORROR, Collider.HOVER);
 			collider.userData = this;
+			// can't be pushed and does not slow down
 			collider.pushDamping = 0;
 			collider.dampingX = collider.dampingY = 1;
 			collider.stackable = false;
@@ -98,10 +113,12 @@
 			mapY = y * INV_SCALE;
 		}
 		
+		/* Runs the gate states. The velocity set here is applied by the next physics step */
 		override public function main():void {
 			
 			dist = collider.y - openY;
 			if(gateState == OPENING){
+				// don't overshoot
 				collider.vy = dist < SPEED ? -dist : -SPEED;
 				if(name == RAISE){
 					if(dist <= ((RAISE_HIT_TOTAL - raiseHits) * RAISE_STEP) + Collider.MOVEMENT_TOLERANCE){
@@ -141,6 +158,7 @@
 					character = colliders[i].userData as Character;
 					if(character && character.brain) character.brain.flee(this);
 				}
+				// landed on something: hurt it and go up again
 				if(collider.pressure & DOWN){
 					game.createDistSound(mapX, mapY, "thud");
 					if(collider.downContact){
@@ -177,6 +195,7 @@
 				if(cogDisplacement <= 0){
 					if(name == LOCK){
 						// Surface.fragmentationMap is no longer necessary - delete it
+						// the map of areas cut off by the lock
 						Surface.fragmentationMap = null;
 						death();
 					}
@@ -185,6 +204,7 @@
 			//Game.debug.drawRect(collider.x, collider.y, collider.width, collider.height);
 		}
 		
+		/* A gate has no health, being hit only tries to open it. The first hit also marks it on the minimap */
 		override public function applyDamage(n:Number, source:String, knockback:Number = 0, critical:Boolean = false, aggressor:Character = null, defaultSound:Boolean = true):void {
 			var mc:MovieClip = gfx as MovieClip;
 			
@@ -234,6 +254,7 @@
 			return;
 		}
 		
+		/* Starts to raise the gate. A RAISE gate stops at the height for its number of hits */
 		public function open():void{
 			if(!callMain){
 				callMain = true;
@@ -296,6 +317,7 @@
 				if(cogDisplacement > 0){
 					cogDisplacement--;
 				}
+				// the cogs turn the other way when it goes down
 				renderer.cogRectBlit.dirs[CogRectBlit.BOTTOM_RIGHT] = -1;
 				renderer.cogRectBlit.dirs[CogRectBlit.BOTTOM_LEFT] = 1;
 			}
@@ -305,6 +327,8 @@
 					if(cogFrame >= renderer.cogRectBlit.totalFrames) cogFrame = 0;
 				}
 				
+				// cogRectBlit is shared with the chaos walls, so all of its settings are given. Only the bottom
+				// two of the four cogs show
 				renderer.cogRectBlit.allVisible = false;
 				renderer.cogRectBlit.visibles[CogRectBlit.TOP_LEFT] = false;
 				renderer.cogRectBlit.visibles[CogRectBlit.TOP_RIGHT] = false;

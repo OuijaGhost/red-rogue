@@ -5,6 +5,8 @@
 	 *
 	 * This method of compression cuts file size down to up to 10% of the original size
 	 *
+	 * eg: [1,1,1,2] becomes "1:3,2". Imported by Game but not called.
+	 *
 	 * @author Aaron Steed robotacid.com
 	 */
 	public class RLE {
@@ -12,7 +14,7 @@
 		/* Convert an array to a RLE compressed String
 		 * index is the character or string that sits between an item and its repetitions
 		 * separator is the character or string that marks the boundary between each array item
-		 */
+		 * Items may not contain either of them */
 		public static function compress(list:Array, index:String = ":", separator:String = ","):String {
 			var string:String = "";
 			var count:Number = 0;
@@ -37,6 +39,8 @@
 		 * Why not use a different separator you say? Because if I'd've realised the monumental cock up I'd made
 		 * by using the same separator in parts of the compressed string I wanted to protect before I'd made 30 levels
 		 * then I'd be using a different bloody separator
+		 *
+		 * The items of the array returned are Strings, whatever they were before
 		 */
 		public static function uncompress(string:String, index:String = ":", separator:String = ",", match:RegExp = null, marker:String = "*"):Array{
 			var protect:Array;

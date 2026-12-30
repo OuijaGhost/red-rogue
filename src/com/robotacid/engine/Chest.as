@@ -9,27 +9,31 @@
 	
 	/**
 	 * Item container
-	 * 
+	 *
 	 * On later levels becomes a random trap that spawns a MIMIC Monster
+	 *
+	 * Created by Content.XMLToEntity(). While awake it is in Game.items, not Game.entities. Opens when the
+	 * player presses up in front of it, all of the contents are collected at once
 	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class Chest extends Entity{
 		
-		public var twinkleCount:int;
-		public var rect:Rectangle;
-		public var twinkleRect:Rectangle;
-		public var contents:Vector.<Item>;
+		public var twinkleCount:int; // frames until the next sparkle
+		public var rect:Rectangle; // area in pixels that reacts to the player, larger for a mimic
+		public var twinkleRect:Rectangle; // area of the graphic, where the sparkles appear
+		public var contents:Vector.<Item>; // null once the chest is open
 		public var mimicState:int;
 		
-		private var count:int;
+		private var count:int; // frames left of the change into a mimic
 		
 		public static const TWINKLE_DELAY:int = 20;
-		public static const OPEN_ID:int = 53;
-		public static const GNOLL_SCAVENGER_RATE:Number = 1.0 / 20;
+		public static const OPEN_ID:int = 53; // put in tileId when opened, which no code reads
+		public static const GNOLL_SCAVENGER_RATE:Number = 1.0 / 20; // chance of an extra item per level of a gnoll
 		public static const MIMIC_RATE:Number = 1.0 / 5;
 		public static const TRANSFORM_DELAY:int = 9;
-		public static const MIMIC_XP_REWARD:Number = 1 / 30;
+		public static const MIMIC_XP_REWARD:Number = 1 / 30; // fraction of the xp of a dungeon level
+		// characterNum -1 marks a generated monster, it is not saved when the level is left
 		public static const MIMIC_TEMPLATE_XML:XML = <character characterNum={-1} name={Character.MIMIC} type={Character.MONSTER} />;;
 		
 		// mimic states
@@ -37,6 +41,7 @@
 		public static const WAITING:int = 1;
 		public static const TRANSFORM:int = 2;
 		
+		/* x and y are the bottom center in pixels. Pass null for items to make a chest that is already open */
 		public function Chest(gfx:DisplayObject, x:Number, y:Number, items:Vector.<Item>) {
 			super(gfx, false, false);
 			
@@ -44,6 +49,7 @@
 			gfx.y = y;
 			
 			mapX = x * INV_SCALE;
+			// y is the floor line, which already belongs to the tile below
 			mapY = (y - 1) * INV_SCALE;
 			mapZ = MapTileManager.ENTITY_LAYER;
 			
@@ -60,7 +66,9 @@
 			
 		}
 		
-		/* Initialise whether the chest is a mimic or not during level population */
+		/* Initialise whether the chest is a mimic or not during level population
+		 *
+		 * Mimics start at dungeon level 6. A mimic reacts to the player from one tile away in any direction */
 		public function mimicInit(mapType:int, mapLevel:int):void{
 			if((mapType == Map.MAIN_DUNGEON || mapType == Map.ITEM_DUNGEON) && mapLevel >= 6){
 				mimicState = (game.random.value() < MIMIC_RATE) ? WAITING : NONE;
@@ -112,6 +120,7 @@
 			}
 		}
 		
+		/* Opens the chest and gives everything in it to the character */
 		public function collect(character:Character):void{
 			(gfx as MovieClip).gotoAndStop("open");
 			tileId = ""+OPEN_ID;
@@ -132,10 +141,13 @@
 			game.soundQueue.add("chestOpen");
 			contents = null;
 			callMain = false;
+			// every chest counts towards clearing the level
 			if(--game.map.completionCount == 0) game.levelComplete();
 		}
 		
-		/* Replaces this Entity with a Monster */
+		/* Replaces this Entity with a Monster
+		 *
+		 * The monster carries the contents of the chest as its loot */
 		public function createMimic():void{
 			var xml:XML = MIMIC_TEMPLATE_XML.copy();
 			xml.@level = game.map.level;
@@ -147,6 +159,7 @@
 			game.mapTileManager.removeTile(this, mapX, mapY, mapZ);
 			var monster:Monster = Content.XMLToEntity(mapX, mapY, xml);
 			monster.xpReward = MIMIC_XP_REWARD * Content.getLevelXp(game.map.level);
+			// puts the monster into play
 			game.mapTileManager.converter.convertIndicesToObjects(mapX, mapY, monster);
 		}
 		
@@ -169,6 +182,7 @@
 			if(n > -1) game.items.splice(n, 1);
 		}
 		
+		/* Returns null for an open chest */
 		override public function toXML():XML {
 			if(contents){
 				var xml:XML = <chest />;

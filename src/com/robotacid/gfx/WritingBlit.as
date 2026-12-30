@@ -5,19 +5,25 @@ package com.robotacid.gfx {
 	
 	/**
 	 * Renders rune-like writing
-	 * 
+	 *
+	 * Each frame of the clip is one stroke of a letter, and a letter is a number whose bits say which
+	 * strokes it has. Writing.renderWritings() uses it to write on the back wall when a level is made.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class WritingBlit extends BlitClip {
 		
+		// the letters to draw, to be set before render()
 		public var chars:Array/*int*/;
 		
 		// strokes
+		// bit n is frame n of the clip
 		public static const BOTTOM_RIGHT:int = 1 << 0;
 		public static const TOP_LEFT:int = 1 << 1;
 		public static const BOTTOM_LEFT:int = 1 << 2;
 		public static const TOP_RIGHT:int = 1 << 3;
 		
+		// pixels from one letter to the next
 		public static const TRACKING:Number = 5;
 		
 		public function WritingBlit(mc:MovieClip = null) {

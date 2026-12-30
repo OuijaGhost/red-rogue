@@ -17,17 +17,25 @@
 	* Ideal for particles, but not for complex animated characters or large animations
 	* Also operates as a super class to BlitClip
 	*
+	* Takes a picture of a DisplayObject when it is made, and from then on only needs to copy pixels.
+	* See BlitRect for how blits are used.
+	*
 	* @author Aaron Steed, robotacid.com
 	*/
 	public class BlitSprite extends BlitRect{
 		
+		// the image
 		public var data:BitmapData;
 		
+		// temporaries. bounds is also read by BlitClip, straight after this constructor has set it
 		public static var mp:Point = new Point();
 		public static var bounds:Rectangle;
 		
+		/* Without mc nothing is set up, not even rect. The caller has to fill in the fields, as clone() does */
 		public function BlitSprite(mc:DisplayObject = null, colorTransform:ColorTransform = null) {
 			if(mc){
+				// the graphic may reach left of or above its own origin. Shift it to fit in the image, and keep the
+				// shift as dx, dy so that it is drawn in the right place
 				bounds = mc.getBounds(mc);
 				data = new BitmapData(Math.ceil(bounds.width), Math.ceil(bounds.height), true, 0x0);
 				data.draw(mc, new Matrix(1, 0, 0, 1, -bounds.left, -bounds.top), colorTransform);
@@ -48,13 +56,14 @@
 			blit.col = col;
 			return blit;
 		}
-		/* A simple way of combining BlitSprites */
+		/* A simple way of combining BlitSprites: draws the other on to this one's image, at the other's dx, dy */
 		public function add(blit:BlitSprite):void{
 			p.x = blit.dx;
 			p.y = blit.dy;
 			data.copyPixels(blit.data, blit.rect, p, null, null, true);
 		}
-		/* resizes the data */
+		/* Changes the size of the image. The old image is put at dx, dy in the new one (the dx, dy of this blit
+		 * do not change) */
 		public function resize(dx:int, dy:int, width:int, height:int):void{
 			var tempData:BitmapData = new BitmapData(width, height, true, 0x0);
 			p.x = dx;

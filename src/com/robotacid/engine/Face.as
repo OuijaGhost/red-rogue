@@ -6,18 +6,22 @@ package com.robotacid.engine {
 	
 	/**
 	 * A special armour item that changes the race of its wearer
-	 * 
+	 *
 	 * The nature of a race change involves stripping equipment and then re-equipping it.
 	 * This of course will cause a recursive loop if not hacked around. Hence this class.
-	 * 
+	 *
+	 * The race is stored in level, which for all other items is their strength. Faces come from
+	 * crushed heads, see Head.kill()
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class Face extends Item {
 		
-		public var previousName:int;
-		public var theBalrog:Boolean;
-		private var equipping:Boolean;
+		public var previousName:int; // race of the wearer without the face, -1 when not worn. Effects that change race update it
+		public var theBalrog:Boolean; // this is the balrog's own face, wearing it has consequences (GameMenu)
+		private var equipping:Boolean; // true while addBuff() is changing the race
 		
+		/* level is the race to change into, a Character name */
 		public function Face(mc:DisplayObject, level:int) {
 			super(mc, FACE, ARMOUR, level);
 			previousName = -1;
@@ -48,11 +52,14 @@ package com.robotacid.engine {
 			gfx.filters = [DROP_GLOW_FILTER];
 		}
 		
+		/* An inventory face has no graphic of its own, the character's body is the graphic. The caught flag is
+		 * not passed on */
 		override public function collect(character:Character, print:Boolean = true, caught:Boolean = false):void {
 			super.collect(character, print, false);
 			gfx = new Sprite();
 		}
 		
+		/* w: and m: mark a face worn by the rogue or the minion */
 		override public function nameToString():String {
 			var str:String = "";
 			if(user && user == game.player) str += "w: ";

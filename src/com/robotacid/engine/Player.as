@@ -39,38 +39,48 @@
 	/**
 	* Platform game character
 	*
+	* The rogue. There is one, in game.player, kept for the whole game. Game calls main() on it before
+	* everything else, and it is not on the game.entities list.
+	*
+	* On top of Character this adds xp, searching and trap disarming, moving between levels, the camera, and
+	* keeping the menu options in step with what the player is able to do. The keys are read by PlayerBrain.
+	*
 	* @author Aaron Steed, robotacid.com
 	*/
 	public class Player extends Character{
 		
 		// properties
 		
-		public var xp:Number;
+		public var xp:Number; // total earned in this game, compared with Content.xpTable
 		//public var mapRect:Rectangle;
-		public var inventory:InventoryMenuList;
-		public var disarmableTraps:Vector.<Trap>;
+		public var inventory:InventoryMenuList; // also holds the items of the minion
+		public var disarmableTraps:Vector.<Trap>; // the traps within reach right now
+		// How far the camera looks ahead of the player in pixels. Read by the renderer
 		public var cameraDisplacement:Point;
 		public var camera:CanvasCamera;
-		public var keyItem:Boolean;
+		public var keyItem:Boolean; // carrying a key (one at most)
 		
+		// can the menu options that attack be used right now, see lockMenuActions()
 		public var canMenuAction:Boolean;
-		public var searchRadius:int;
-		public var disarmTrapCount:int;
-		public var enterCount:int;
+		public var searchRadius:int; // tiles searched so far, -1 when not searching
+		public var disarmTrapCount:int; // frames left of the penalty for a wrong guess, see disarmTraps()
+		public var enterCount:int; // frames to wait before walking in from the portal
 		
-		private var searchMax:int;
-		private var searchCount:int;
+		private var searchMax:int; // not used
+		private var searchCount:int; // frames until the search grows
 		private var searchRevealCount:int;
 		
+		// down has been let go, so the next press of it may open the exit dialog. The second is for touch screens
 		private var exitKeyPressReady:Boolean;
 		private var exitSwipeReady:Boolean;
-		private var keyWarning:Boolean;
+		private var keyWarning:Boolean; // "cannot carry another key" was shown already
 		
 		private var i:int, j:int;
 		
 		// states
-		public var portalContact:Portal;
+		public var portalContact:Portal; // the portal we are standing at
 		
+		// Where we came from. The level generator uses this to choose the entrance, and it is saved by UserData
 		public static var previousPortalType:int = Portal.STAIRS;
 		public static var previousLevel:int = Map.OVERWORLD;
 		public static var previousMapType:int = Map.AREA;
@@ -80,13 +90,14 @@
 		public static const DOWN:int = 4;
 		public static const LEFT:int = 8;
 		
-		public static const DEFAULT_LIGHT_RADIUS:int = 5;
-		public static const SEARCH_DELAY:int = 1;
-		public static const ROGUE_SEARCH_MAX:int = 20;
+		public static const DEFAULT_LIGHT_RADIUS:int = 5; // tiles
+		public static const SEARCH_DELAY:int = 1; // frames between steps of the search
+		public static const ROGUE_SEARCH_MAX:int = 20; // tiles, a rogue searches further than other races
 		public static const DEFAULT_SEARCH_MAX:int = 10;
-		public static const DISARM_TRAP_DELAY:int = 60;
-		public static const ENTER_DELAY:int = 30;
+		public static const DISARM_TRAP_DELAY:int = 60; // frames
+		public static const ENTER_DELAY:int = 30; // frames
 		
+		// pixels per frame, and the furthest the camera looks ahead in pixels
 		public static const CAMERA_DISPLACE_SPEED:Number = 1;
 		public static const CAMERA_DISPLACEMENT_X:Number = 70;
 		public static const CAMERA_DISPLACEMENT_Y:Number = 55;
@@ -96,6 +107,7 @@
 		
 		public static var point:Point = new Point();
 		
+		/* A new rogue at level 1. Game.setLevel() loads a saved one over it. It needs the menus and the light map */
 		public function Player(mc:DisplayObject, x:Number, y:Number) {
 			super(mc, x, y, ROGUE, PLAYER, 1, false);
 			
@@ -133,6 +145,7 @@
 			Brain.playerCharacters.push(this);
 		}
 		
+		/* Passes through allies and their missiles, can stomp on monsters */
 		override public function createCollider(x:Number, y:Number, properties:int, ignoreProperties:int, state:int = 0, positionByBase:Boolean = true):void {
 			super.createCollider(x, y, properties, ignoreProperties, state, positionByBase);
 			collider.properties |= Collider.PLAYER;
@@ -148,6 +161,7 @@
 		
 		// Loop
 		override public function main():void{
+			// chasing the balrog: let it get down the stairs first
 			if(enterCount){
 				enterCount--;
 				if(enterCount == 0){
@@ -166,6 +180,7 @@
 			
 			// search for traps/secrets
 			if(searchRadius > -1){
+				// doing anything stops the search
 				if(actions || moving){
 					searchRadius = -1;
 					game.console.print("search abandoned");
@@ -175,6 +190,7 @@
 						game.console.print(searchRevealCount + " discover" + (searchRevealCount > 1 ? "ies" : "y"));
 					}
 				} else {
+					// search one square outline of tiles at a time, growing outwards
 					if(searchCount) searchCount--;
 					else {
 						searchRadius++
@@ -199,10 +215,12 @@
 			// update exiting a level
 			if(state == EXITING){
 				// capture the exit direction before we clear the reference to the portal
+				// (they are also needed by the function given to the transition below, which runs later)
 				var exitDir:int = portal.targetLevel > game.map.level ? 1 : -1;
 				var portalType:int = portal.type;
 				var portalTargetLevel:int = portal.targetLevel;
 				var portalTargetType:int = portal.targetType;
+				// walk out of view, when done portal is set to null
 				moving = true;
 				if(portal.type == Portal.STAIRS){
 					if(portal.targetLevel > game.map.level){
@@ -239,13 +257,17 @@
 						// tell the player about the new level / area
 						game.console.print(Portal.usageMsg(portalType, portalTargetLevel, portalTargetType));
 						
+						// the name of the area is only shown at the first visit
 						var levelName:String = Map.getName(portalTargetLevel, portalTargetType);
 						if(!UserData.gameState.visitedHash[levelName]) UserData.gameState.visitedHash[levelName] = true;
 						else levelName = "";
 						
+						// The level is built while the screen is covered. After this call main() does not run again until the
+						// transition is over
 						game.transition.init(function():void{
 							game.setLevel(portalTargetLevel, portalTargetType);
 							// warm up the renderer
+							// (the light map takes several frames to settle)
 							renderer.main();
 							if(game.map.type != Map.AREA){
 								for(i = 0; i < 8; i++){
@@ -265,6 +287,7 @@
 				}
 			} else if(state == ENTERING){
 				
+			// handled in Character.move()
 			} else {
 				if(portalContact){
 					// restore access to menu after entering level
@@ -273,6 +296,7 @@
 						game.gameMenu.inventoryOption.active = Boolean(game.gameMenu.inventoryList.options.length);
 						game.gameMenu.update();
 					}
+					// walked away from the portal, or busy?
 					if(
 						state != Character.WALKING ||
 						portalContact.mapY != mapY ||
@@ -307,6 +331,7 @@
 							portalCheck.playerPortal &&
 							state == Character.WALKING &&
 							portalCheck.rect.x + portalCheck.rect.width > collider.x &&
+							// (standing in front of a portal is enough, using it takes a press of down)
 							collider.x + collider.width > portalCheck.rect.x &&
 							portalCheck.rect.y + portalCheck.rect.height > collider.y &&
 							collider.y + collider.height > portalCheck.rect.y
@@ -321,6 +346,8 @@
 			}
 			
 			// camera control based on intent and movement
+			// Drifts towards the side we are facing, twice as fast when also moving that way. The view drops down when
+			// falling
 			if(looking & RIGHT){
 				if(cameraDisplacement.x < CAMERA_DISPLACEMENT_X){
 					cameraDisplacement.x += CAMERA_DISPLACE_SPEED;
@@ -351,6 +378,7 @@
 			}
 			
 			// check for menu action locking
+			// (attacks from the menu are off until the last one has recharged)
 			if(state == WALKING && attackCount >= 1){
 				if(!canMenuAction) unlockMenuActions();
 			} else {
@@ -363,6 +391,7 @@
 			// controller rarely manages: a thumb rolls across the d-pad and fingers rest on the triggers
 			exitKeyPressReady = !(dir & DOWN);
 			exitSwipeReady = (dir == 0 || (game.dogmaticMode && !(dir & DOWN))) && state == WALKING;
+			// warn again only after all keys were let go. (dogmaticMode: time only moves while a key is held)
 			if(keyWarning && (Key.keysPressed == 0 || (game.dogmaticMode && !(dir & UP)))) keyWarning = false;
 			
 			if(disarmTrapCount){
@@ -419,6 +448,7 @@
 		
 		/* Initiates a search for traps and secrets */
 		public function search():void{
+			// main() does the searching, over the next frames
 			if(searchRadius > -1) return;
 			searchRadius = 0;
 			searchCount = SEARCH_DELAY;
@@ -438,6 +468,8 @@
 			// as a gameplay mechanic probably offsets the cpu load of this method.
 			
 			// top row
+			// reveals hidden stones (secret walls) and traps, and counts them in searchRevealCount.
+			// radius is in tiles
 			r = mapY - radius;
 			for(c = mapX - radius; c <= mapX + radius; c++){
 				item = game.mapTileManager.getTile(c, r, MapTileManager.ENTITY_LAYER);
@@ -511,6 +543,7 @@
 			}
 		}
 		
+		/* Points the camera at the player without panning, for after a jump in position */
 		public function snapCamera():void{
 			renderer.camera.setTarget(
 				collider.x + collider.width * 0.5 + cameraDisplacement.x,
@@ -533,6 +566,8 @@
 			if(item.holyState == Item.CURSE_HIDDEN) item.revealCurse();
 			// set the active state and name of the missile option in the menu
 			if(item.type == Item.WEAPON){
+				// Can we shoot or throw? A cursed throwable is stuck to the hand, unless we are undead.
+				// The same test is in lockMenuActions() and unlockMenuActions()
 				game.gameMenu.missileOption.active = (
 					!indifferent && canMenuAction &&
 					(
@@ -566,6 +601,7 @@
 			return item;
 		}
 		
+		/* Ends the game, unless an undead effect or an extra life brings the player back */
 		override public function death(cause:String = "crushing", decapitation:Boolean = false, aggressor:Character = null):void{
 			// testing: the rogue does not die while the game walks itself down the levels (-Ptour)
 			if(Game.tourLevels > 0){
@@ -578,6 +614,7 @@
 			brain.clear();
 			if(!active){
 				// is the lives cheat on?
+				// get up on the spot with full health
 				if(game.lives.value){
 					active = true;
 					game.world.restoreCollider(collider);
@@ -588,6 +625,7 @@
 					game.gameMenu.death();
 					var deathLight:FadeLight = new FadeLight(FadeLight.DEATH, mapX, mapY);
 					tidyUp();
+					// saved at once, so that quitting does not undo the death
 					UserData.gameState.dead = true;
 					UserData.settings.hasDied = true;
 					UserData.push();
@@ -599,6 +637,7 @@
 			renderer.shake(0, 5);
 		}
 		
+		/* Starts walking out through a portal, main() does the rest. The menu is off until the next level */
 		public function exitLevel(portal:Portal):void{
 			// the player must be denied the opportunity to dick about whilst exiting a level
 			game.gameMenu.actionsOption.active = false;
@@ -608,9 +647,11 @@
 			gfx.x = (portal.mapX + 0.5) * Game.SCALE;
 			state = EXITING;
 			// prepare the dungeon generator for what entrance the player will use
+			// (static, as they have to be known before the next level is made)
 			previousLevel = game.map.level;
 			previousPortalType = portal.type;
 			previousMapType = game.map.type;
+			// stairs up lead to the left, stairs down to the right, other portals keep the way we are facing
 			if(portal.targetLevel < game.map.level){
 				dir = looking = LEFT;
 			} else if(portal.targetLevel > game.map.level){
@@ -623,6 +664,7 @@
 			collider.ignoreProperties &= ~Collider.LEDGE;
 		}
 		
+		/* As Character, and updates the health bar and the red flash */
 		override public function applyDamage(n:Number, source:String, knockback:Number = 0, critical:Boolean = false, aggressor:Character = null, defaultSound:Boolean = true):void {
 			// testing: nothing hurts the rogue while the game walks itself down the levels (-Ptour)
 			if(Game.tourLevels > 0) return;
@@ -636,15 +678,19 @@
 			game.playerHealthBar.setValue(health, totalHealth);
 		}
 		
+		/* Adds xp and levels up as often as that allows. xpTable[level] is the total xp at which that level ends.
+		 * addXP(0) is used to redraw the xp bar */
 		public function addXP(n:Number):void{
 			if(!active || level >= Game.MAX_LEVEL) return;
 			
 			// level up check
+			// xp itself is only raised after the loop, n is counted in on every pass
 			while(level < Game.MAX_LEVEL && xp + n > Content.xpTable[level]){
 				levelUp();
 			}
 			if(level < Game.MAX_LEVEL){
 				xp += n;
+				// the bar shows the progress within this level
 				game.playerXpBar.setValue(xp - Content.xpTable[level - 1], Content.xpTable[level] - Content.xpTable[level - 1]);
 			} else {
 				game.playerXpBar.barCol = Game.DISABLED_BAR_COL;
@@ -652,6 +698,7 @@
 			}
 		}
 		
+		/* The minion gains a level together with the player */
 		override public function levelUp():void {
 			super.levelUp();
 			if(game.minion) game.minion.levelUp();
@@ -660,6 +707,7 @@
 		
 		/* Prevents the player from gaming the state machine with state changing menu actions */
 		public function lockMenuActions():void{
+			// called at the start of an attack, stun, quickening or smite, main() unlocks when it is over
 			canMenuAction = false;
 			game.gameMenu.inventoryList.throwRuneOption.active = false;
 			if(game.missileButton){
@@ -733,28 +781,33 @@
 			}
 		}
 		
+		/* Also starts or ends the camp: tent, dream, music, and wakes the minion */
 		override public function setAsleep(value:Boolean):void {
 			super.setAsleep(value);
 			if(value){
 				game.sleep.activate();
 			} else {
 				game.sleep.deactivate();
+				// (not setAsleep(), that one wakes the player and would come back here)
 				if(game.minion) game.minion.asleep = false;
 			}
 			game.changeMusic();
 		}
 		
-		/* Adds a trap that the rogue could possibly disarm and updates the menu */
+		/* Adds a trap that the rogue could possibly disarm - called by Trap when the player gets near it */
 		public function addDisarmableTrap(trap:Trap):void{
 			disarmableTraps.push(trap);
 		}
-		/* Removes a trap that the rogue could possibly disarm and updates the menu */
+		/* Removes a trap that the rogue could possibly disarm - called by Trap when the player is out of reach or the
+		 * trap has gone off */
 		public function removeDisarmableTrap(trap:Trap):void{
 			disarmableTraps.splice(disarmableTraps.indexOf(trap), 1);
 		}
 		
 		/* Disarms any traps on the disarmableTraps list - effectively destroying them */
 		public function disarmTraps():void{
+			// guessing has a price: no xp for a disarm in the next 2 seconds. Disarming a trap that was still hidden
+			// is worth double
 			if(disarmableTraps.length == 0){
 				game.console.print("there is no trap here");
 				disarmTrapCount = DISARM_TRAP_DELAY;
@@ -781,6 +834,7 @@
 		
 		/* Set the key carrying status of the player */
 		public function setKeyItem(value:Boolean):void{
+			// setting true while carrying one only gives a warning. Item.main() relies on that
 			if(value){
 				if(keyItem){
 					if(!keyWarning){
@@ -797,6 +851,7 @@
 			}
 		}
 		
+		/* For debugging */
 		public function toString():String{
 			var state_string:String = "";
 			if(state == WALKING){
@@ -815,6 +870,7 @@
 			return "("+collider+","+state_string+")";
 		}
 		
+		/* Adds xp. The health, key and items are saved separately by UserData.saveGameState() */
 		override public function toXML():XML {
 			var xml:XML = super.toXML();
 			xml.@xp = xp;

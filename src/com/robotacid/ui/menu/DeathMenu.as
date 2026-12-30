@@ -6,7 +6,10 @@ package com.robotacid.ui.menu {
 	import flash.system.Capabilities;
 	/**
 	 * The menu available upon death
-	 * 
+	 *
+	 * GameMenu.death() switches the carousel to this one. The debug menu can be added to its trunk, see
+	 * GameMenu.addDebugOption(), but executeSelection() here only knows the options below.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class DeathMenu extends Menu {
@@ -29,6 +32,7 @@ package com.robotacid.ui.menu {
 			newGameOption.selectionStep = MenuOption.EXIT_MENU;
 			saveEpitaphOption = new MenuOption("save epitaph");
 			saveEpitaphOption.help = "save log and current inventory state before the rogue's death to a text file";
+			// always inactive
 			quitToTitleOption = new MenuOption("quit to title", null, false);
 			quitToTitleOption.help = "return to the title screen";
 			
@@ -40,6 +44,7 @@ package com.robotacid.ui.menu {
 			
 			setTrunk(trunk);
 			
+			// changeSelection() only writes the help text whilst the menu is on screen
 			var option:MenuOption = currentMenuList.options[selection];
 			help.text = option.help;
 		}
@@ -65,7 +70,8 @@ package com.robotacid.ui.menu {
 			}
 		}
 		
-		/* Save a description of the events leading to the player's death */
+		/* Save a description of the events leading to the player's death: name, place, seed, equipment and the
+		 * whole console log */
 		public function saveEpitaph():void{
 			var i:int;
 			var date:Date = new Date();

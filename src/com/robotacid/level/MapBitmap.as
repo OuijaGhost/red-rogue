@@ -14,60 +14,109 @@
 	 * This gives us the advantage of testing connectivity using the floodFill method and it
 	 * means in the event of debugging, it's a simple task to see what state the level is in
 	 *
+	 * One pixel is one tile, and its colour says what the tile is (see the colour constants below).
+	 * Made by the Map constructor, which then turns the picture into tiles and entities. The bitmap is
+	 * kept for the life of the level: the AI graphs are built from it and ChaosWall looks tiles up in it.
+	 *
+	 * Order of work for a dungeon level. Each step depends on the ones before:
+	 * 1. createRoomsAndTunnels - rooms and corridors, in only WALL and EMPTY when it is finished
+	 * 2. createRoutes - ladders and ledges, so that every floor can be reached. Retried until it is so
+	 * 3. createPits - shafts from one floor down to another. After the routes, so that the route planner
+	 *    never relies on a shaft that is still covered
+	 * 4. createSecrets - hidden rooms added to the sides. This makes the bitmap wider and moves
+	 *    everything sideways, so it has to come before any position is recorded for later use
+	 * 5. createGates - lists the corridors where Map may put a gate. Draws nothing
+	 * 6. createSurfaces - lists every standing position and which room it belongs to
+	 *
+	 * Random numbers: all of this draws from Map.random, which Map sets to the level's stored seed just
+	 * before. The same seed must give the same level, so adding, removing or reordering a draw changes
+	 * every level that existing saves and shared seeds would produce. Use game.random for anything that need
+	 * not repeat. Steps 1 and 2 depend on the seed (with level, type and zone) alone. Steps 3 and 4 also read
+	 * how many traps and secrets are left, so a player who removes some gets the same main layout on
+	 * coming back, but pits, secret rooms and all that is drawn later can move.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class MapBitmap extends Bitmap{
 		
 		public static var game:Game;
 		
+		// For item dungeons this is a small size number worked out by Map, not the dungeon level
 		public var level:int;
 		public var type:int;
 		public var zone:int;
+		// how big to make the level: sets the number of rooms and, through the pacing, their dimensions
 		public var size:int;
 		
+		// pits dug by createPits(). Map takes them off the level's trap total before placing other traps
 		public var pitTraps:int;
 		
 		public var rooms:Vector.<Room>;
+		// positions where a gate would fit. Map.createGates() decides which are used
 		public var gates:Vector.<Pixel>;
 		
+		// secret rooms are kept out of the rooms list. Null when that side has none
 		public var leftSecretRoom:Room;
 		public var rightSecretRoom:Room;
+		// width in pixels (not tiles) that the map grows by when the secret on that side is opened
 		public var leftSecretWidth:Number;
 		public var rightSecretWidth:Number;
 		
+		// The part of the level that is not behind a secret wall, in pixels. The camera is limited to it, so that
+		// the player does not see the hidden rooms. Stone.death() widens it when a secret wall is broken
 		public var adjustedMapRect:Rectangle;
 		
 		// temp variables
 		private var i:int, j:int, k:int, n:int, r:int, c:int, dir:int, node:Node, room:Room;
 		
 		// pacing variables - these keep a consistent scale for the level
+		// room heights are MIN_ROOM_HEIGHT plus up to vertPace - 1 tiles, widths likewise with horizPace
 		public var vertPace:int;
 		public var horizPace:int;
 		
+		// unit steps for the tunnel digger. Its order is shuffled as tunnels are dug
 		public static var directions:Array;
 		
 		public static const MIN_ROOM_WIDTH:int = 4;
 		public static const MIN_ROOM_HEIGHT:int = 3;
 		
+		// most tiles a ledge is extended by in one go (exclusive)
 		public static const LEDGE_LENGTH:int = 4;
+		// tallest of the extra ladders that grow up from a floor
 		public static const LADDER_TREE_HEIGHT:int = 6;
+		// chance per ladder tile of growing ledges, and per suitable tile of getting an extra ladder
 		public static const LEDGINESS:Number = 0.4;
 		public static const LADDERINESS:Number = 0.1;
 		
 		// All features in the level are represented by colours
+		// route planning only: floor or a fall line between nodes. Turned back into EMPTY
 		public static const PATH:uint = 0xFFFFFF88;
+		// route planning only: a graph vertex, at the lip of a cliff or where a fall from it lands
 		public static const NODE:uint = 0xFFFF00FF;
+		// solid rock
 		public static const WALL:uint = 0xFFFF0000;
+		// open space
 		public static const EMPTY:uint = 0xFFFFFF00;
+		// Room and tunnel building only: dug out, but not yet known to connect with the rest. The same value
+		// as LEDGE, which is safe because all digging becomes EMPTY before the first ledge is placed
 		public static const DIGGING:uint = 0xFF00FF00;
+		// tunnel building only: the tunnel being dug right now
 		public static const TUNNELLING:uint = 0xFF00CC00;
+		// ladder that continues upwards
 		public static const LADDER:uint = 0xFF0000FF;
+		// platform along the top of the tile: stand on it, jump up or drop down through it
 		public static const LEDGE:uint = 0xFF00FF00;
+		// a ledge with a ladder through it, usually the top rung of a ladder
 		public static const LADDER_LEDGE:uint = 0xFF00FFFF;
+		// Never painted by this class. Map uses it to reserve an open tile (stairs, portals, writing) so that
+		// later passes, which look for EMPTY, leave it alone
 		public static const GATE:uint = 0xFFF0F0F0;
+		// a floor tile that is a pit trap. Counts as solid until it is triggered
 		public static const PIT:uint = 0xFFFFFFFF;
+		// a breakable wall in front of a secret room
 		public static const SECRET:uint = 0xFFCCCCCC;
 		
+		// used only in the double size test picture made by createRoutes()
 		public static const CONNECTIVITY_TEST:uint = 0x99660000;
 		
 		// types
@@ -81,6 +130,7 @@
 		public static const CAVES:int = Map.CAVES;
 		public static const CHAOS:int = Map.CHAOS;
 		
+		// side flags, same values as in Collider
 		public static const UP:int = 1;
 		public static const RIGHT:int = 1 << 1;
 		public static const DOWN:int = 1 << 2;
@@ -89,6 +139,7 @@
 		public static const MAX_SIZE:int = 5;
 		public static const MIN_SIZE:int = 3;
 		
+		// chance for each side of the map
 		public static const SECRET_FREQ:Number = 0.5;
 		
 		public static const OVERWORLD_WIDTH:int = 25;
@@ -97,6 +148,7 @@
 		public static const UNDERWORLD_WIDTH:int = 20;
 		public static const UNDERWORLD_HEIGHT:int = 13;
 		
+		// indexed by zone (dungeons, sewers, caves, chaos): sewers are wide and low, caves narrow and tall
 		public static const ZONE_HORIZ_PACE:Array = [
 			3, 4, 2, 3
 		];
@@ -107,6 +159,7 @@
 		/* Adobe don't provide this as a constant for some reason */
 		public static const MAXIMUM_PIXELS:int = 16769025;
 		
+		/* Generates the whole layout. For areas, level is Map.OVERWORLD or Map.UNDERWORLD and nothing is random */
 		public function MapBitmap(level:int, type:int, zone:int = 0) {
 			
 			this.level = level;
@@ -133,6 +186,7 @@
 					size = size > MAX_SIZE ? MAX_SIZE : size;
 					// but we also get some cool levels earlier, so let's randomise
 					size = 1 + Map.random.range(size);
+					// so 4 and deeper give a size of 3 to 5, while 1 to 3 are used as they are
 					size = size < MIN_SIZE ? MIN_SIZE : size;
 				}
 				
@@ -151,6 +205,7 @@
 			super(bitmapData, "auto", false);
 			
 			if(type == MAIN_DUNGEON || type == ITEM_DUNGEON){
+				// a failed attempt leaves the bitmap as it was, and the next one gets different random numbers
 				while(!createRoutes()){}
 				createPits();
 				createSecrets();
@@ -176,7 +231,10 @@
 			return underworldMap;
 		}
 		
-		/* This plots the size, number of rooms and how those rooms are connected */
+		/* This plots the size, number of rooms and how those rooms are connected
+		 *
+		 * Returns a bitmap of WALL and EMPTY with a wall one tile thick all round. The rooms list holds the
+		 * rooms at their position in that bitmap */
 		public function createRoomsAndTunnels():BitmapData{
 			
 			// sometimes the generator will fail - then we recreate the level
@@ -201,6 +259,7 @@
 				// add more siblings in sewers
 				if(zone == SEWERS){
 					for(i = 0; i < rooms.length; i++){
+						// note: the limit is rolled again on every pass
 						for(j = 0; j < Map.random.rangeInt(3); j++){
 							do{
 								pick = Map.random.range(rooms.length);
@@ -217,6 +276,7 @@
 				var cellHeight:int = 0;
 				var cellWidth:int = 0;
 				
+				// every cell is as big as the largest room needs
 				for(i = 0; i < rooms.length; i++){
 					rooms[i].width = MIN_ROOM_WIDTH + Map.random.rangeInt(horizPace);
 					if(rooms[i].width > cellWidth) cellWidth = rooms[i].width;
@@ -224,6 +284,7 @@
 					if(rooms[i].height > cellHeight) cellHeight = rooms[i].height;
 				}
 				
+				// plus a border of rock
 				cellHeight += 2;
 				cellWidth += 2;
 				
@@ -233,6 +294,7 @@
 				var gridWidth:int = Math.ceil((1.0 * rooms.length) / gridHeight);
 				
 				// let's assign grid numbers
+				// deal each room a cell of its own. Cells may be left over, there is never one too few
 				var nums:Array = [];
 				for(i = 0; i < gridHeight * gridWidth; i++) nums.push(i);
 				for(i = 0; i < rooms.length; i++){
@@ -248,6 +310,7 @@
 				for(i = 0; i < rooms.length; i++){
 					room = rooms[i];
 					room.x = (room.gridNum % gridWidth) * cellWidth;
+					// y is an int, so the division is cut down to the row number
 					room.y = (room.gridNum / gridWidth);
 					room.y *= cellHeight;
 					// random offset the rooms
@@ -260,6 +323,7 @@
 					
 					// round rooms
 					if(zone == CAVES){
+						// a second rectangle with the same centre, width and height swapped
 						data.fillRect(new Rectangle(
 							(room.x + room.width * 0.5) - (room.height * 0.5),
 							(room.y + room.height * 0.5) - (room.width * 0.5),
@@ -302,7 +366,10 @@
 								exit.y = room.y + Map.random.rangeInt(room.height);
 							}
 						} while(room.touchesDoors(exit) || onEdge(exit, data.width, data.height));
+						// note: exit is moved along as the tunnel is dug, and the entry in doors is the same object,
+						// so what the room ends up remembering is where the tunnel finished
 						room.doors.push(exit);
+						// the entrance is the tile just outside the sibling, where the exit above is just inside its room
 						// now pick an entrance
 						var entrance:Pixel = new Pixel();
 						room = rooms[i].siblings[j];
@@ -330,6 +397,7 @@
 						// this randomisation keeps the search from being weighted
 						randomiseArray(directions, Map.random);
 						var m:int = 0;
+						// walk one tile at a time towards the entrance, digging as we go
 						do{
 							data.setPixel32(exit.x, exit.y, TUNNELLING);
 							neighbours[0] = new Pixel(exit.x + directions[0].x, exit.y + directions[0].y);
@@ -340,6 +408,8 @@
 							var choice:Pixel = null;
 							for(k = 0; k < neighbours.length; k++){
 								var dist:int = entrance.mDist(neighbours[k]);
+								// a tile that is not dug already costs three steps more. This tunnel is still marked TUNNELLING,
+								// so it does not look like an existing route to itself
 								if(data.getPixel32(neighbours[k].x, neighbours[k].y) != DIGGING){
 									dist+=3;
 								}
@@ -362,6 +432,7 @@
 						} while(exit.x != entrance.x || exit.y != entrance.y);
 						
 						data.setPixel32(exit.x, exit.y, TUNNELLING);
+						// the finished tunnel becomes an existing route for the next one
 						data.floodFill(exit.x, exit.y, DIGGING);
 					}
 				}
@@ -384,6 +455,7 @@
 				// did the room generation create two separate networks?
 				data.floodFill(rooms[0].x, rooms[0].y, EMPTY);
 				
+				// the flood started in room 0: a room that it did not reach is cut off, so start again
 				for(i = 0; i < rooms.length; i++){
 					if(data.getPixel32(rooms[i].x, rooms[i].y) != EMPTY){
 						trace("failed room connection");
@@ -395,6 +467,7 @@
 			
 			// remove floor nubs (pointless 1 square pits in the floor)
 			// they confuse enemies and the route planner puts ladders in them leading to nothing but a one square pit
+			// one sweep only, so a deeper shaft loses just its bottom tile
 			var pixels:Vector.<uint> = data.getVector(data.rect);
 			for(i = data.width; i < pixels.length - data.width; i++){
 				if(pixels[i] == EMPTY && pixels[i - 1] == WALL && pixels[i + 1] == WALL && pixels[i + data.width] == WALL){
@@ -403,6 +476,8 @@
 			}
 			data.setVector(data.rect, pixels);
 			
+			// Rooms in the caves and chaos zones can be dug right up to the bitmap's edge. Copying the trimmed map
+			// into a slightly larger bitmap of wall gives every level a sealed border
 			// trim the map, we may have a large portion of unused rock
 			var mapBounds:Rectangle = data.getColorBoundsRect(0xFFFFFFFF, EMPTY);
 			// the rooms will have to be moved!
@@ -431,6 +506,7 @@
 			// cliffs form the basis for the graph we will generate to create a route around the map
 			// every cliff is two nodes (the ledge where you step off, and the bottom) in the graph
 			
+			// nodes are kept at the tile a character stands in, not at the floor tile under it
 			// first we get the bitmap as a vector, this makes iterating over it faster
 			
 			var pixels:Vector.<uint> = bitmapData.getVector(bitmapData.rect);
@@ -460,6 +536,7 @@
 			
 			// we've marked out the top nodes, now we'll get the bottom nodes and mark out paths as we do
 			for(i = 0; i < cliffs.length; i++){
+				// follow the fall down from the lip. Tiles passed on the way become PATH, the landing a NODE
 				n = cliffs[i] + mapWidth;
 				while(pixels[n] != NODE && pixels[n] != WALL){
 					if(pixels[n] != NODE) pixels[n] = pixels[n + mapWidth] == WALL ? NODE : PATH;
@@ -487,6 +564,7 @@
 				}
 			}
 			// now search for connections
+			// offsets into the pixel vector: right, left, down, up
 			var dirs:Vector.<int> = new Vector.<int>(4, true);
 			dirs[0] = 1;
 			dirs[1] = -1;
@@ -502,6 +580,8 @@
 				
 				for(j = 0; j < dirs.length; j++){
 					if(pixels[pos + dirs[j]] == PATH || pixels[pos + dirs[j]] == NODE){
+						// follow the path until the first node. Both ends record the link, so a pair of nodes is linked
+						// twice, once from each end
 						n = pos + dirs[j];
 						do{
 							if(pixels[n] == NODE){
@@ -512,6 +592,7 @@
 								graphGrid[r][c].connections.push(graph[i]);
 								graphGrid[r][c].connectionsActive.push(false);
 								// mark out where drops are - it can lead to broken maps
+								// index 2 is down
 								if(j == 2){
 									graph[i].drop = true;
 								}
@@ -532,6 +613,10 @@
 			visitedNodes.push(node);
 			pixels[node.x + node.y * mapWidth] = PATH;
 			
+			// Grow a spanning tree from a random node. Each time an unvisited neighbour is found its link is made
+			// active and the search starts over. When the for loop gets through all visited nodes without a break,
+			// i equals their number, which is graph.length once every node has been reached.
+			// Links left inactive get no ladder, which is what makes the level less direct
 			i = 0;
 			while(i < graph.length){
 				search:
@@ -551,6 +636,7 @@
 			
 			// we load the pixels back in to flood out the paths
 			bitmapData.setVector(bitmapData.rect, pixels);
+			// this also puts the bitmap back as it was, ready for another attempt if this one fails
 			bitmapData.floodFill(graph[0].x, graph[0].y, EMPTY);
 			pixels = bitmapData.getVector(bitmapData.rect);
 			
@@ -578,6 +664,8 @@
 			for(i = 0; i < graph.length; i++){
 				for(j = 0; j < graph[i].connections.length; j++){
 					if(graph[i].connectionsActive[j]){
+						// n becomes the lower node and dest the upper one. The ladder's top goes in the tile below the upper
+						// node, level with the floor it leads to
 						if(graph[i].connections[j].x == graph[i].x){
 							n = graph[i].x + graph[i].y * mapWidth;
 							dest = graph[i].connections[j].x + graph[i].connections[j].y * mapWidth;
@@ -587,6 +675,7 @@
 								dest ^= n;
 								n ^= dest;
 							}
+							// a lower node with no floor is a lip in mid fall: give it something to stand on
 							if(pixels[n + mapWidth] != WALL){
 								pixels[n + mapWidth] = LEDGE;
 							}
@@ -605,6 +694,7 @@
 				}
 			}
 			
+			// Only the top rung is placed in these passes. The rungs below come from the "cast ladders down" sweep
 			// sprinkle some extra ladders in
 			for(i = mapWidth; i < pixels.length - mapWidth; i++){
 				if(pixels[i] == EMPTY && pixels[i - mapWidth] == EMPTY){
@@ -652,6 +742,7 @@
 								pixels[i] = LEDGE;
 								pixels[i + 1] = LADDER_LEDGE;
 							} else break;
+							// moving i as well keeps the sweep from handling the same ladder again at its new position
 							i++;
 						}
 						// add a bit of extension past it
@@ -671,6 +762,7 @@
 				if(pixels[i] == LADDER_LEDGE){
 					n = i + mapWidth;
 					while(pixels[n] == EMPTY){
+						// stops at a wall or at any other ladder or ledge
 						pixels[n] = LADDER;
 						n += mapWidth;
 					}
@@ -741,6 +833,9 @@
 			
 			// It is possible for the route planning to go awry.
 			// Double check that the level has full connectivity
+			// The test picture has four pixels for each tile. Standing on a floor or ledge fills the bottom two, a
+			// ladder fills the left two, so shapes only touch where a character can walk or climb from one
+			// to the other. Flood from any one of them, and test colour that is left over is a place that can't be reached
 			var connectionBitmapData:BitmapData = new BitmapData(bitmapData.width * 2, bitmapData.height * 2);
 			connectionBitmapData.fillRect(connectionBitmapData.rect, 0xFFFFFFFF);
 			var connectionPixels:Vector.<uint> = connectionBitmapData.getVector(connectionBitmapData.rect);
@@ -788,6 +883,7 @@
 		public function createPits():void{
 			
 			pitTraps = 0;
+			// up to half of the level's traps are pits
 			var totalPits:int = game.content.getTraps(level, type) * 0.5;
 			if(totalPits == 0) return;
 			
@@ -801,6 +897,7 @@
 			// - just added a mod to the pits so they cap with a ledge above them after triggering
 			for(i = mapWidth; i < pixels.length - mapWidth * 2; i++){
 				if(pixels[i] != WALL && pixels[i] != LADDER && pixels[i] != LADDER_LEDGE && pixels[i + mapWidth] == WALL){// && (pixels[i - 1] == WALL || pixels[i + 1] == WALL)){
+					// i is the open tile, i + mapWidth the floor that would give way
 					// we need to verify the pit can tunnel down to a new area
 					for(j = i + mapWidth * 2; j < pixels.length - mapWidth * 2; j += mapWidth){
 						if(pixels[j] == EMPTY){
@@ -815,6 +912,7 @@
 			while(totalPits > 0 && pits.length > 0){
 				var r:int = Map.random.range(pits.length);
 				pixels[pits[r]] = PIT;
+				// open a shaft under the trap, down to the first open tile
 				for(i = pits[r] + mapWidth; i < pixels.length - mapWidth * 2; i += mapWidth){
 					if(pixels[i] == EMPTY){
 						break;
@@ -830,7 +928,10 @@
 			bitmapData.setVector(bitmapData.rect, pixels);
 		}
 		
-		/* This creates extra rooms on the edges of the map, hidden by a destructible wall */
+		/* This creates extra rooms on the edges of the map, hidden by a destructible wall
+		 *
+		 * getSecrets() is how many the level has left to find. It limits the number made here, but each side
+		 * still has to pass a SECRET_FREQ roll, so there may be fewer. Also sets adjustedMapRect */
 		public function createSecrets():void{
 			
 			var totalSecrets:int = game.content.getSecrets(level, type);
@@ -851,6 +952,7 @@
 			var room:Room, pos:int, posY:int, corridorLength:int, temp:BitmapData, ladderPos:int, ledgePos:int;
 			
 			// left edge:
+			// i steps down the border column. A site needs an open tile next to the border with something to stand on
 			for(i = mapWidth; i < pixels.length - mapWidth; i += mapWidth){
 				if(pixels[i+1] != WALL && pixels[i+1+mapWidth] != LADDER && pixels[i+1+mapWidth] != EMPTY && pixels[i+1+mapWidth] != PIT){
 					secretsLeft.push(i);
@@ -865,6 +967,8 @@
 				room.height = MIN_ROOM_HEIGHT + Map.random.rangeInt(vertPace * 0.5);
 				if(room.height > bitmapData.height - 2) room.height = bitmapData.height - 2;
 				corridorLength = 1 + Map.random.rangeInt(5);
+				// New layout, left to right: border, room, corridor, old map. The secret wall replaces a tile of the
+				// old map's left border
 				// recreate bitmap
 				temp = new BitmapData(1 + mapWidth + corridorLength + room.width, bitmapData.height, true, WALL);
 				temp.copyPixels(bitmapData, bitmapData.rect, new Point(1 + room.width + corridorLength, 0));
@@ -884,9 +988,11 @@
 				// I like the idea of the secret rooms being spartan in function
 				// they should feel like a cubby hole
 				pixels = bitmapData.getVector(bitmapData.rect);
+				// the corridor comes in above the room's floor, so a ladder is needed
 				if(posY < room.y + room.height - 1){
 					ladderPos = 1 + Map.random.rangeInt(room.width) + (posY + 1) * bitmapData.width;
 					pixels[ladderPos] = LADDER_LEDGE;
+					// the ledge always reaches the corridor side, and goes some way to the other side by chance
 					ledgePos = ladderPos + 1;
 					while(pixels[ledgePos] != WALL){
 						pixels[ledgePos] = LEDGE;
@@ -906,6 +1012,7 @@
 				bitmapData.setVector(bitmapData.rect, pixels);
 				leftSecretRoom = room;
 				leftSecretWidth = (1 + room.width + corridorLength) * Game.SCALE;
+				// the visible part keeps its width and moves right with the old map. The rooms move too
 				adjustedMapRect.x += leftSecretWidth;
 				for(i = 0; i < rooms.length; i++){
 					rooms[i].x += 1 + room.width + corridorLength;
@@ -917,6 +1024,7 @@
 			if(totalSecrets == 0) return;
 			
 			// right edge:
+			// as above, mirrored. Nothing that exists has to move this time
 			for(i = mapWidth + mapWidth - 1; i < pixels.length - mapWidth; i += mapWidth){
 				if(pixels[i-1] != WALL && pixels[i-1+mapWidth] != LADDER && pixels[i-1+mapWidth] != EMPTY && pixels[i-1+mapWidth] != PIT){
 					secretsRight.push(i);
@@ -976,7 +1084,11 @@
 			}
 		}
 		
-		/* Create obstructions the player has to pass by force other means */
+		/* Create obstructions the player has to pass by force other means
+		 *
+		 * This only lists candidate sites, one in the middle of each low corridor with rock above and below.
+		 * Map.createGates() makes the gates. An item dungeon passes in its size as level, so the small ones
+		 * (size 1, below dungeon level 10) have no gates either */
 		public function createGates():void{
 			gates = new Vector.<Pixel>();
 			
@@ -986,9 +1098,12 @@
 			// find sites suitable for gates
 			
 			var mapPixels:Vector.<uint> = bitmapData.getVector(bitmapData.rect);
+			// Do not reorder: width and height are read here before the local variables of the same name are declared,
+			// and the compiler takes them as this Bitmap's own width and height (the same numbers, as it isn't scaled)
 			var range:int = (height - 1) * width - 1;
 			var width:int = bitmapData.width;
 			var height:int = bitmapData.height;
+			// keep away from the ends of the map and out of the secret corridors
 			var minX:int = 2 + adjustedMapRect.x * Game.INV_SCALE;
 			var maxX:int = -2 + (adjustedMapRect.x + adjustedMapRect.width) * Game.INV_SCALE;
 			var x:int;
@@ -1015,6 +1130,7 @@
 						passageFound = true;
 					}
 				} else {
+					// i is one tile past the end of the passage
 					if(passageFound){
 						// mark a site halfway along the passage
 						c = (((((i - 1) - startPassage) * 0.5) >> 0) + startPassage) % width;
@@ -1028,7 +1144,9 @@
 			//trace("gate total", gates.length);
 		}
 		
-		/* Mark where all usable sections of floor are on a level */
+		/* Mark where all usable sections of floor are on a level
+		 *
+		 * Fills Surface.map and Surface.surfaces, and the surfaces list of every room */
 		public function createSurfaces():void{
 			
 			// initial sweep to get all usable surfaces in the level
@@ -1048,6 +1166,7 @@
 					c = i % width;
 					r = i / width;
 					properties = 0;
+					// what is underneath? If it is nothing to stand on and this is not a ladder, properties stays 0
 					if(mapPixels[i + width] == LEDGE) properties = Collider.UP | Collider.LEDGE;
 					else if(mapPixels[i + width] == LADDER_LEDGE) properties = Collider.UP | Collider.LEDGE | Collider.LADDER;
 					else if(mapPixels[i + width] == WALL) properties = Collider.SOLID | Collider.WALL;
@@ -1066,6 +1185,7 @@
 				var roomList:Vector.<Room> = rooms.slice();
 				if(leftSecretRoom) roomList.push(leftSecretRoom);
 				if(rightSecretRoom) roomList.push(rightSecretRoom);
+				// top room first, so that where rooms share a column the lower room claims its floor last
 				roomList.sort(Map.sortRoomsTopWards);
 				
 				for(i = 0; i < roomList.length; i++){

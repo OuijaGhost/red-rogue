@@ -4,23 +4,26 @@ package com.robotacid.ui.menu {
 	import com.robotacid.level.Content;
 	/**
 	 * Describes a quest the player is currently undertaking
-	 * 
+	 *
 	 * Quests are of the order type > subject
-	 * 
+	 *
 	 * As of writing there is only gem collection quests, kill X quests and the macguffin quest
-	 * 
+	 *
+	 * The option is the quest: there is no other record of it. QuestMenuList holds and checks them and
+	 * they are saved as XML. They are always inactive, as there is nothing to execute.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class QuestMenuOption extends MenuOption {
 		
 		public static var game:Game;
 		
-		public var type:int;
-		public var num:int;
-		public var commissioner:String;
+		public var type:int; // COLLECT, KILL, MACGUFFIN or ASCEND
+		public var num:int; // COLLECT: gems still to find. KILL: characterNum of the target. Otherwise 0
+		public var commissioner:String; // who gave the quest: "@" (the minion) or "rng" (an altar)
 		public var xpReward:Number;
 		
-		public static const XP_REWARD:Number = 1 / 15;
+		public static const XP_REWARD:Number = 1 / 15; // of Content.getLevelXp(), for COLLECT
 		
 		// quest types - a type of 0 is given when constructing from xml
 		public static const COLLECT:int = 1;
@@ -28,6 +31,7 @@ package com.robotacid.ui.menu {
 		public static const MACGUFFIN:int = 3;
 		public static const ASCEND:int = 4;
 		
+		/* subject is only needed for KILL, it gets marked as the target */
 		public function QuestMenuOption(type:int = 0, commissioner:String = "", subject:Character = null) {
 			this.type = type;
 			this.commissioner = commissioner;
@@ -53,6 +57,7 @@ package com.robotacid.ui.menu {
 			super(name, null, false);
 		}
 		
+		/* Counts off a gem */
 		public function collect():void{
 			num--;
 			name = "collect " + num + " gems";

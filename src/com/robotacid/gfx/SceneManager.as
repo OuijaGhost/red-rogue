@@ -15,7 +15,15 @@ package com.robotacid.gfx {
 	import flash.geom.Rectangle;
 	/**
 	 * Generates custom FX objects and overlays for certain areas
-	 * 
+	 *
+	 * getSceneManager() gives one for a level that needs it, or null. Game.setLevel() keeps it in
+	 * Renderer.sceneManager, and Renderer.main() calls renderBackground() before the level is drawn and
+	 * renderForeground() after the characters. What it looks after:
+	 *  - the underworld:   exploding stars and moving waves
+	 *  - the chaos zone:   a background that crawls (ChaosAutomata) and slides
+	 *  - any dungeon level once the player has the amulet, or the husband: earthquakes
+	 *  - the overworld in the same case: the scripted collapse of the dungeon and the portal home
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class SceneManager {
@@ -27,30 +35,39 @@ package com.robotacid.gfx {
 		public var mapType:int;
 		public var mapZone:int;
 		
+		// true when this level has earthquakes
 		public var quakes:Boolean;
 		
 		// utilities
+		// vx is how far the waves have moved. bitmapData is the picture of a wave
 		private var i:int;
 		private var n:Number;
 		private var vx:Number;
 		private var vy:Number;
 		private var length:Number;
+		// the underworld's stars. Not in Renderer.fx, as they have to be drawn behind the level
 		private var fx:Vector.<FX>;
 		private var automata:Vector.<ChaosAutomata>;
 		private var bitmapData:BitmapData;
 		private var matrix:Matrix = new Matrix();
 		private var point:Point = new Point();
 		private var auto:ChaosAutomata;
+		// progress of the ending: countdowns, and the things in the scene. null when it is not playing
 		private var endingData:Object;
+		// chaos background: slideX, Y is the direction of a sliding strip, slideDist the pixels it has to go and
+		// slideRect the strip
 		private var slideX:Number;
 		private var slideY:Number;
 		private var slideDist:Number;
 		private var slideRect:Rectangle;
 		private var slideBuffer:BitmapData;
+		// frames until the next slide, the automata run in the meantime
 		private var count:int;
+		// frames until the next tremor, and how many tremors are left in this quake
 		private var quakeCount:int;
 		private var quakeHits:int;
 		
+		// heights are in tiles, delays in frames, speeds in pixels a frame
 		public static const UNDERWORLD_NOVAS:int = 20;
 		public static const UNDERWORLD_NOVA_HEIGHT:int = 9;
 		public static const UNDERWORLD_WAVE_HEIGHT:int = 12;
@@ -62,6 +79,7 @@ package com.robotacid.gfx {
 		public static const STAR_SOUNDS:Array = ["star1", "star2", "star3", "star4"];
 		public static const DUNGEON_DEATH_SOUNDS:Array = ["Scream01", "Scream02", "Scream03", "Scream04", "Scream05", "Scream06", "Scream07", "Scream08", "Scream09"];
 		
+		/* Made after the map and the player, whose inventory it looks at */
 		public function SceneManager(mapLevel:int, mapType:int) {
 			this.mapLevel = mapLevel;
 			this.mapType = mapType;
@@ -93,6 +111,7 @@ package com.robotacid.gfx {
 					quakeCount = QUAKE_DELAY + game.random.rangeInt(QUAKE_DELAY);
 					
 				// prep for ending
+				// firstDelay, debrisDelay and screamDelay are frames. debrisRect is where the stairs are
 				} else if(mapLevel == Map.OVERWORLD){
 					endingData = {
 						firstDelay:45,
@@ -105,6 +124,7 @@ package com.robotacid.gfx {
 			}
 		}
 		
+		/* What goes behind the level. Drawn after the parallax background, before portals and walls */
 		public function renderBackground():void{
 			if(mapLevel == Map.UNDERWORLD && mapType == Map.AREA){
 				// the underworld requires the constant upkeep of exploding stars in the sky
@@ -122,6 +142,7 @@ package com.robotacid.gfx {
 					count--;
 					if(count == 0){
 						slideDist = (game.random.rangeInt(4) + 3) * Game.SCALE;
+						// time to slide: pick a column or a row of the background tile, a way to go and 3 to 6 tiles
 						slideX = slideY = 0;
 						if(game.random.coinFlip()){
 							slideRect = new Rectangle(game.random.rangeInt(Map.BACKGROUND_WIDTH) * Game.SCALE, 0, Game.SCALE, Map.BACKGROUND_HEIGHT * Game.SCALE);
@@ -142,6 +163,8 @@ package com.robotacid.gfx {
 					if(slideDist){
 						point.x = point.y = 0;
 						slideBuffer.copyPixels(renderer.backgroundBitmapData, slideRect, point);
+						// lift out the strip and put it back a pixel along. The second copy fills the gap left at the other
+						// end, so that it wraps around
 						point.x = slideRect.x + slideX * CHAOS_SLIDE_SPEED;
 						point.y = slideRect.y + slideY * CHAOS_SLIDE_SPEED;
 						renderer.backgroundBitmapData.copyPixels(slideBuffer, slideBuffer.rect, point);
@@ -151,6 +174,7 @@ package com.robotacid.gfx {
 						slideDist -= CHAOS_SLIDE_SPEED;
 					} else {
 						count = CHAOS_SLIDE_DELAY + game.random.rangeInt(CHAOS_SLIDE_DELAY);
+						// the slide changed the picture, the automata need the new one
 						ChaosAutomata.pixels = renderer.backgroundBitmapData.getVector(renderer.backgroundBitmapData.rect);
 					}
 				}
@@ -159,9 +183,11 @@ package com.robotacid.gfx {
 				if(quakeCount){
 					quakeCount--;
 					if(quakeCount == 0) game.soundQueue.addRandom("quake", Stone.DEATH_SOUNDS, 0.2);
+				// a tremor: shake, and dust all over the view
 				} else {
 					renderer.createDebrisRect(new Rectangle(renderer.bitmap.x, renderer.bitmap.y, renderer.bitmap.width, renderer.bitmap.height), 0, 200, Renderer.STONE);
 					renderer.shake(0, 2 + game.random.rangeInt(4));
+					// short gaps between the tremors of a quake, a long one between quakes
 					quakeCount = 5 + game.random.rangeInt(5);
 					if(quakeHits) quakeHits--;
 					else {
@@ -172,6 +198,7 @@ package com.robotacid.gfx {
 			}
 		}
 		
+		/* What goes over the characters. The ending of the game is also run from here, a step a frame */
 		public function renderForeground():void{
 			if(mapLevel == Map.UNDERWORLD && mapType == Map.AREA){
 				// the underworld requires animation of waves
@@ -199,6 +226,7 @@ package com.robotacid.gfx {
 									break;
 								}
 							}
+							// the stairs can no longer be used
 							endingData.stairs.playerPortal = false;
 							var explosion:Explosion = new Explosion(0, Map.OVERWORLD_STAIRS_X, game.map.height - 2, 3, 0, game.player, null, game.player.missileIgnore);
 							game.console.print("chaos dungeon collapses");
@@ -230,10 +258,12 @@ package com.robotacid.gfx {
 							// fragment entrance and rise up with a solitary cog
 							var blit:BlitSprite, item:FX;
 							if(endingData.debrisRect.width > 0){
+								// the fountain of debris narrows towards its middle and then stops
 								endingData.debrisRect.width -= 0.2;
 								endingData.debrisRect.x += 0.1;
 							}
 							if(!endingData.fx){
+								// on this frame the stairs are made of separate pieces. Each becomes a looping FX that drifts upwards
 								(endingData.stairs.gfx as MovieClip).gotoAndStop("destroy");
 								endingData.blits = BlitSprite.getBlitSprites(endingData.stairs.gfx);
 								endingData.fx = new Vector.<FX>;
@@ -253,6 +283,7 @@ package com.robotacid.gfx {
 									if(endingData.fxDeathDelay){
 										endingData.fxDeathDelay--;
 									} else {
+										// the pieces crumble one at a time
 										i = game.random.rangeInt(endingData.fx.length);
 										item = endingData.fx[i];
 										renderer.createDebrisRect(new Rectangle(item.x, item.y, item.blit.width, item.blit.height), 0, item.blit.height, Renderer.STONE);
@@ -261,6 +292,7 @@ package com.robotacid.gfx {
 										game.soundQueue.addRandom("segmentDeath", Stone.DEATH_SOUNDS, 0.2);
 										endingData.fxDeathDelay = 5 + game.random.rangeInt(10);
 									}
+								// when all are gone the way home opens
 								} else if(!endingData.homePortal){
 									endingData.homePortalDelay = 10;
 									game.console.print("rng opens the way home");
@@ -268,6 +300,7 @@ package com.robotacid.gfx {
 									endingData.homePortal.maskPortalBase(Map.OVERWORLD);
 								}
 								if(endingData.cog.dir.y){
+									// the cog stops rising and stays there
 									if(endingData.cog.y < (game.map.height - 5) * Game.SCALE){
 										endingData.cog.dir.y = 0;
 									}
@@ -275,6 +308,7 @@ package com.robotacid.gfx {
 							}
 							if(endingData.homePortalDelay){
 								endingData.homePortalDelay--;
+								// lightning from the cog brings the portal into being
 								for(i = 0; i < 4; i++){
 									game.lightning.strike(
 										renderer.lightningShape.graphics, game.world.map,
@@ -317,6 +351,8 @@ package com.robotacid.gfx {
 			}
 		}
 		
+		/* Returns a manager for the level, or null if it needs no effects. Takes the same level and type as
+		 * Game.setLevel() */
 		public static function getSceneManager(level:int, type:int):SceneManager{
 			if(type == Map.AREA){
 				return new SceneManager(level, type);

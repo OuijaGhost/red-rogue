@@ -5,8 +5,11 @@ package com.robotacid.ui.menu {
 	import com.robotacid.ui.FileManager;
 	import flash.system.Capabilities;
 	/**
-	 * The menu available upon death
-	 * 
+	 * The menu available once the balrog has consumed the rogue's soul (see GameMenu.consumeCharacter())
+	 *
+	 * All it offers is a full reset. Game.consumedPlayerInit() switches the carousel to it, also when a
+	 * later session starts with UserData.settings.playerConsumed still set.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class PlayerConsumedMenu extends Menu {
@@ -33,6 +36,7 @@ package com.robotacid.ui.menu {
 			
 			setTrunk(trunk);
 			
+			// changeSelection() only writes the help text whilst the menu is on screen
 			var option:MenuOption = currentMenuList.options[selection];
 			help.text = option.help;
 		}
@@ -40,6 +44,7 @@ package com.robotacid.ui.menu {
 		override public function executeSelection():void {
 			var option:MenuOption = currentMenuList.options[selection];
 			if(option == resetOption){
+				// the state must be set first, the reset builds the screen for it. true wipes the settings as well
 				game.state = Game.TITLE;
 				game.gameMenu.reset(true);
 			}

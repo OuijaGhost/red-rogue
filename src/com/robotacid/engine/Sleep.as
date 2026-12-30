@@ -17,7 +17,15 @@ package com.robotacid.engine {
 	
 	/**
 	 * Manages Player sleep sessions
-	 * 
+	 *
+	 * Created once by Game and shown over the view while the player sleeps. Player.setAsleep() calls
+	 * activate() and deactivate(), and Game calls main() every frame in between.
+	 *
+	 * A session has two parts. First the camp light (a FadeLight) burns down, during which nearby monsters
+	 * are called. When it is out the screen goes black, the player and minion heal, and lines of a dream
+	 * roll by one letter at a time. If the balrog is within a few levels it can be a nightmare, and waking
+	 * from one calls up a horror
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class Sleep extends Sprite{
@@ -27,14 +35,16 @@ package com.robotacid.engine {
 		
 		public var active:Boolean;
 		public var textBox:TextBox;
-		public var animState:int;
+		public var animState:int; // ROLL_IN_TEXT, HOLD_TEXT or ROLL_OUT_TEXT
 		
-		private var dreamList:Array;
-		private var dreamCount:int;
+		private var dreamList:Array; // lines of the current dream still to come
+		private var dreamCount:int; // frames left to hold a line
 		private var fadeLight:FadeLight;
-		private var aggroCount:int;
-		private var aggroBegins:Boolean;
-		private var animCount:int;
+		private var aggroCount:int; // counts down but nothing depends on it
+		private var aggroBegins:Boolean; // the warning has been printed
+		private var animCount:int; // frames left of rolling in or out
+		// one entry per letter: its place in the text box, color, current position, vertical speed, and how
+		// many frames it waits before it starts to move
 		private var charRects:Vector.<Rectangle>;
 		private var charCols:Vector.<ColorTransform>;
 		private var charOffsets:Vector.<Point>;
@@ -42,22 +52,24 @@ package com.robotacid.engine {
 		private var charDelays:Vector.<int>;
 		private var nightmare:Boolean;
 		
-		public static function get HEIGHT():Number{ return Game.HEIGHT - Console.HEIGHT; }
-		public static const HEAL_RATE:Number = 1.0 / 240;
+		public static function get HEIGHT():Number{ return Game.HEIGHT - Console.HEIGHT; } // the view above the console
+		public static const HEAL_RATE:Number = 1.0 / 240; // fraction of total health per frame, 8 seconds for all of it
 		public static const AGGRO_DELAY:int = 60;
-		public static const ANIM_DELAY:int = 30;
+		public static const ANIM_DELAY:int = 30; // frames that one letter moves
 		public static const CHAR_COL_STEP:Number = 1.0 / ANIM_DELAY;
 		public static const DREAM_DELAY:int = 120;
+		// states of the sleep option in the menu
 		public static const MENU_SLEEP:int = 0;
 		public static const MENU_WAKE_UP:int = 1;
 		public static const NIGHTMARE_COL:ColorTransform = new ColorTransform(1, 0, 0);
-		public static const NIGHTMARE_RANGE:int = 3;
+		public static const NIGHTMARE_RANGE:int = 3; // in dungeon levels
 		
 		// anim states
 		public static const ROLL_IN_TEXT:int = 0;
 		public static const HOLD_TEXT:int = 1;
 		public static const ROLL_OUT_TEXT:int = 2;
 		
+		// dreams is a list per zone, nightmares a single list. Each entry is one dream with a line per \n
 		[Embed(source = "dreams.json", mimeType = "application/octet-stream")] public static var dreamsData:Class;
 		[Embed(source = "nightmares.json", mimeType = "application/octet-stream")] public static var nightmaresData:Class;
 		public static var dreams:Array;
@@ -83,6 +95,7 @@ package com.robotacid.engine {
 			textBox.y = (HEIGHT * 0.5 - textBox.height * 0.5) >> 0;
 		}
 
+		/* Called once per frame while the player is asleep */
 		public function main():void{
 			
 			// get the minion to a position where it can sleep
@@ -108,6 +121,7 @@ package com.robotacid.engine {
 				// aggravate local monsters
 				aggroCount--;
 				if(Brain.monsterCharacters.length){
+					// one random awake monster per frame is set on the player
 					var monster:Monster = Brain.monsterCharacters[game.random.rangeInt(Brain.monsterCharacters.length)] as Monster;
 					if(monster){
 						monster.brain.attack(game.player);
@@ -121,6 +135,7 @@ package com.robotacid.engine {
 			}
 		}
 		
+		/* The player lies down */
 		public function activate():void{
 			active = true;
 			fadeLight = new FadeLight(FadeLight.SLEEP, game.player.mapX, game.player.mapY, game.player);
@@ -130,6 +145,7 @@ package com.robotacid.engine {
 			aggroBegins = false;
 		}
 		
+		/* The player wakes up, by choice or not */
 		public function deactivate():void{
 			visible = false;
 			active = false;
@@ -138,13 +154,17 @@ package com.robotacid.engine {
 			game.gameMenu.sleepOption.state = MENU_SLEEP;
 			game.gameMenu.update();
 			if(nightmare){
+				// eating a fear effect calls up a horror
 				var effect:Effect = new Effect(Effect.FEAR, game.player.level, Effect.EATEN, game.player);
 			}
 		}
 		
-		/* Prepare the message animation and list of text */
+		/* Prepare the message animation and list of text
+		 *
+		 * Called once per session, when the camp light is out. "zzz" is shown before and after the dream */
 		private function initDream():void{
 			var index:int = game.map.zone;
+			// dreamList is all dreams of the zone up to here, further down it becomes the lines of one of them
 			dreamList = dreams[index];
 			// is the balrog close enough to invade the rogue's dreams?
 			var balrogDist:int = int.MAX_VALUE;
@@ -164,7 +184,10 @@ package com.robotacid.engine {
 			visible = true;
 		}
 		
-		/* Prepare the next animation */
+		/* Prepare the next animation
+		 *
+		 * Each letter gets a random speed and delay, and starts far enough away to arrive on its place in
+		 * ANIM_DELAY frames */
 		private function initMsgAnim():void{
 			charRects = textBox.getCharRects();
 			charOffsets = new Vector.<Point>();
@@ -183,14 +206,17 @@ package com.robotacid.engine {
 			animState = ROLL_IN_TEXT;
 			textBox.applyTranformRects(charRects, charOffsets);
 			textBox.bitmapData.colorTransform(textBox.bitmapData.rect, new ColorTransform(0, 0, 0));
+			// a delay of up to ANIM_DELAY, then ANIM_DELAY frames of movement
 			animCount = ANIM_DELAY * 2;
 		}
 		
+		/* Moves the letters by one frame. They roll in from black, hold, then carry on the same way to black */
 		private function updateMsgAnim():void{
 			var i:int, offset:Point, rect:Rectangle, delay:int, speed:Number, animElapsed:int, col:ColorTransform;
 			
 			if(animState == ROLL_IN_TEXT){
 				animCount--;
+				// draw the text again in its normal place, applyTranformRects() then moves the letters about
 				textBox.draw();
 				if(nightmare) textBox.bitmapData.colorTransform(textBox.bitmapData.rect, NIGHTMARE_COL);
 				if(animCount == 0){
@@ -200,6 +226,7 @@ package com.robotacid.engine {
 					animElapsed = ANIM_DELAY * 2 - animCount;
 					for(i = 0; i < charRects.length; i++){
 						delay = charDelays[i];
+						// only letters that are on the move at this time
 						if(animElapsed >= delay && animElapsed - delay <= ANIM_DELAY){
 							rect = charRects[i];
 							speed = charSpeeds[i];
@@ -247,6 +274,7 @@ package com.robotacid.engine {
 			}
 		}
 		
+		/* Reads the embedded texts, must be called before anyone sleeps */
 		public static function initDreams():void{
 			var byteArray:ByteArray;
 			byteArray = new dreamsData();

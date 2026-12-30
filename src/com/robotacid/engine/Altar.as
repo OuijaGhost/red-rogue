@@ -10,20 +10,23 @@
 	
 	/**
 	 * Effectively a slot machine
-	 * 
+	 *
 	 * In game mythology - an altar to Rng, the god of chaos - who grants prayers to the brave
+	 *
+	 * Placed by Map.createAltars(). While awake it is in Game.items, not Game.entities. The player prays by
+	 * pressing up in front of it, a moment later one random miracle happens and the altar is spent
 	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class Altar extends Entity{
 		
-		public var twinkleCount:int;
-		public var rect:Rectangle;
-		public var prayerDelay:int;
+		public var twinkleCount:int; // frames until the next sparkle
+		public var rect:Rectangle; // tile it stands on, in pixels
+		public var prayerDelay:int; // not used
 		public var state:int;
-		public var target:Character;
+		public var target:Character; // who prayed
 		
-		private var count:int;
+		private var count:int; // frames until the miracle
 		
 		// states
 		public static const IDLE:int = 0;
@@ -34,6 +37,7 @@
 		public static const ACTIVE_DELAY:int = 60;
 		
 		// later zones include the selection of miracles from the one before
+		// one list per zone, the names are handled in miracle()
 		public static const MIRACLE_ZONES:Array = [
 			["item", "explosion", "cog", "quest", "heal"],
 			["overworldPortal", "underworldPortal", "horror", "polymorph", "clones"],
@@ -41,6 +45,7 @@
 			["chaos"]
 		];
 		
+		/* mapX and mapY are in tiles */
 		public function Altar(gfx:DisplayObject, mapX:int, mapY:int) {
 			super(gfx, false, false);
 			gfx.x = mapX * SCALE;
@@ -67,6 +72,7 @@
 				}
 				
 				if(
+					// pressing up while overlapping the altar
 					!game.player.indifferent &&
 					(game.player.actions & Collider.UP) &&
 					rect.x + rect.width > game.player.collider.x &&
@@ -108,6 +114,7 @@
 			
 			var effect:Effect, portal:Portal;
 			var list:Array = [], i:int, choice:String;
+			// all miracles up to the current zone, each with the same chance
 			for(i = 0; i < MIRACLE_ZONES.length; i++){
 				if(i <= game.map.zone) list = list.concat(MIRACLE_ZONES[i]);
 			}
@@ -148,6 +155,7 @@
 				Portal.createPortal(Portal.PORTAL, mapX, mapY, Map.UNDERWORLD, Map.AREA, game.map.level, game.map.type);
 			} else if(choice == "horror"){
 				// summon a horror to chase the target
+				// eating a fear effect calls up a horror
 				effect = new Effect(Effect.FEAR, game.map.level <= Game.MAX_LEVEL ? game.map.level : Game.MAX_LEVEL, Effect.EATEN, target);
 			} else if(choice == "polymorph"){
 				// polymorph the target
@@ -165,6 +173,7 @@
 			} else if(choice == "xp"){
 				// quicken the target
 				if(target.level < Game.MAX_LEVEL) effect = new Effect(Effect.XP, target.level, Effect.EATEN, target);
+				// at the top level there is only the light show
 				else target.quicken();
 				game.console.print("rng quickens " + target.nameToString());
 			} else if(choice == "chaos"){

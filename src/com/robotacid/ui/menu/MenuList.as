@@ -9,7 +9,10 @@
 	 * A wrapper for a list of MenuOptions that stores the current selected
 	 * option. The selection value is vital for figuring out the route taken
 	 * to the selected option.
-	 * 
+	 *
+	 * A list does not know which options lead to it and can be shared by several of them. Its selection
+	 * is then shared too.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class MenuList {
@@ -20,7 +23,7 @@
 		
 		public var options:Vector.<MenuOption>;
 		public var selection:int;
-		public var accessible:Boolean;
+		public var accessible:Boolean; // false lets the list be previewed but not stepped into
 		
 		public function MenuList(options:Vector.<MenuOption> = null) {
 			if(options) this.options = options;
@@ -29,6 +32,8 @@
 			selection = 0;
 		}
 		
+		/* The option names as the text of a TextBox. hotKeyMapStrings has an entry per option to put after
+		 * its name, or "" for none, see HotKeyMap.getOptionsHotKeyed() */
 		public function optionsToString(separator:String = "\n", hotKeyMapStrings:Vector.<String> = null):String{
 			var str:String = "";
 			var option:MenuOption;

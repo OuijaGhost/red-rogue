@@ -6,18 +6,24 @@ package com.robotacid.gfx {
 	
 	/**
 	 * Renders a collection of cogs at the corners of a rectangle
-	 * 
+	 *
 	 * The x and y is given as the center of the rectangle
-	 * 
+	 *
 	 * The formation and extension are customisable
-	 * 
+	 *
+	 * Renderer holds the only one. ChaosWall and Gate share it, so each has to set displacement, dirs and
+	 * the visible flags before every render().
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class CogRectBlit extends BlitClip {
 		
+		// pixels from the center to each cog, across and down
 		public var displacement:Number;
+		// which cogs to draw, by corner. Only looked at when allVisible is false
 		public var visibles:Vector.<Boolean>;
 		public var allVisible:Boolean;
+		// which way each cog turns: 1 plays the frames forwards, -1 backwards
 		public var dirs:Vector.<int>;
 		
 		private static var i:int;
@@ -42,6 +48,7 @@ package com.robotacid.gfx {
 			displacement = 0;
 		}
 		
+		/* Draws the cogs, all from the same frame of the animation */
 		override public function render(destination:BitmapData, frame:int = 0):void {
 			for(i = 0; i < TOTAL; i++){
 				if(allVisible || visibles[i]){

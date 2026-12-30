@@ -11,6 +11,9 @@ package com.robotacid.engine {
 	 *
 	 * :D
 	 *
+	 * Created with a Head by Character.death(). Runs on in the direction the victim was facing until it hits a
+	 * wall or its time is up, then bursts. Only an effect, it hurts nobody
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class Corpse extends ColliderEntity{
@@ -20,12 +23,14 @@ package com.robotacid.engine {
 		private var dir:int;
 		private var speed:Number;
 		private var moving:Boolean;
+		// walk animation: moveFrame flips between 0 and 1 every MOVE_DELAY frames
 		private var moveFrame:int;
 		private var moveCount:int;
 		private var debrisType:int;
-		private var boomCount:int;
-		private var theBalrog:Boolean;
+		private var boomCount:int; // frames until it bursts
+		private var theBalrog:Boolean; // the balrog's corpse runs until he is back
 		
+		// the values are those of Character
 		public static const WALKING:int = Character.WALKING;
 		
 		public static const UP:int = Character.UP;
@@ -42,6 +47,7 @@ package com.robotacid.engine {
 		
 		public static var point:Point = new Point();
 		
+		/* Must be created while the victim still has its position and graphics */
 		public function Corpse(victim:Character) {
 			boomCount = BOOM_DELAY;
 			state = WALKING;
@@ -54,6 +60,7 @@ package com.robotacid.engine {
 				dir = looking = game.random.coinFlip() ? LEFT : RIGHT;
 			}
 			debrisType = victim.debrisType;
+			// a fresh copy of the victim's graphic, without the equipment attached to it
 			var mcClass:Class = (Object(victim.gfx).constructor as Class);
 			gfx = new mcClass();
 			super(gfx, true);
@@ -88,6 +95,7 @@ package com.robotacid.engine {
 			}
 		}
 		
+		/* Bursts and is removed from play */
 		public function kill():void{
 			renderer.createDebrisExplosion(collider, 10, 20, debrisType);
 			renderer.createDebrisRect(collider, 0, 20, debrisType);
@@ -95,7 +103,9 @@ package com.robotacid.engine {
 			active = false;
 		}
 		
-		/* Handles refreshing animation and the position the canvas */
+		/* Handles refreshing animation and the position the canvas
+		 *
+		 * The graphic must have frames labelled corpse0 and corpse1, and a child clip called blood at the neck */
 		override public function render():void{
 			
 			var mc:MovieClip = gfx as MovieClip;
@@ -143,6 +153,7 @@ package com.robotacid.engine {
 			
 			//Game.debug.drawCircle(point.x, point.y, 3);
 			
+			// the neck, in pixels
 			point = new Point(mc.x + mc.blood.x, mc.y + mc.blood.y);
 			
 			for(var i:int = 0; i < 8; i++){

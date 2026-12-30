@@ -19,24 +19,32 @@ package com.robotacid.ui {
 	import flash.geom.Point;
 	import flash.geom.Rectangle;
 	/**
-	 * 
-	 * 
+	 * The view side of the level editor, a debugging tool: finds the tile under the mouse, passes clicks
+	 * on to the EditorMenuList (which does the editing), and draws an overlay with the tile's position
+	 * and whatever is switched on in the menu's render settings (colliders, AI graphs and paths, surfaces).
+	 *
+	 * Made by Game. GameMenu calls activate() and deactivate(). While it is active Game.main() calls
+	 * main() and the Renderer calls render(), so it only works while the game is running.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class Editor {
 		
 		public var game:Game;
 		public var renderer:Renderer;
-		public var highlight:BitmapData;
-		public var menuList:EditorMenuList;
+		public var highlight:BitmapData; // a hollow square, one tile in size
+		public var menuList:EditorMenuList; // set by the EditorMenuList's constructor
+		// the overlay, which stays in place over the view as the level scrolls
 		public var bitmap:Bitmap;
 		public var bitmapData:BitmapData;
-		public var sprite:Sprite;
-		public var textBox:TextBox;
+		public var sprite:Sprite; // never displayed, lines are drawn on it and then copied to the overlay
+		public var textBox:TextBox; // the position next to the highlight
 		
 		public var active:Boolean;
+		// tile under the mouse. The outermost tiles of the map are kept out of reach
 		public var mapX:int;
 		public var mapY:int;
+		// corners of the visible part of the map, in tiles, to limit what the graphs draw
 		public var topLeft:Pixel;
 		public var bottomRight:Pixel;
 		
@@ -56,6 +64,7 @@ package com.robotacid.ui {
 			//active = true;
 		}
 		
+		/* Reads the mouse, called once per frame */
 		public function main():void{
 			mapX = renderer.canvas.mouseX * Game.INV_SCALE;
 			mapY = renderer.canvas.mouseY * Game.INV_SCALE;
@@ -63,16 +72,19 @@ package com.robotacid.ui {
 			if(mapY < 1) mapY = 1;
 			if(mapX > game.map.width - 2) mapX = game.map.width - 2;
 			if(mapY > game.map.height - 2) mapY = game.map.height - 2;
+			// the button went down on this frame: a click, otherwise it is being held
 			if(game.mousePressedCount == game.actualFrameCount){
 				menuList.applySelection(mapX, mapY, EditorMenuList.MOUSE_CLICK);
 			} else if(game.mousePressed){
 				menuList.applySelection(mapX, mapY, EditorMenuList.MOUSE_HELD);
 			}
+			// the canvas is moved the opposite way to the view, so minus its position is the view's corner
 			topLeft.x = -renderer.canvas.x * Game.INV_SCALE;
 			topLeft.y = -renderer.canvas.y * Game.INV_SCALE;
 			if(topLeft.x < 1) topLeft.x = 1;
 			if(topLeft.y < 1) topLeft.y = 1;
 			bottomRight.x = (-renderer.canvas.x + Game.WIDTH) * Game.INV_SCALE;
+			// note: this uses WIDTH for the height
 			bottomRight.y = (-renderer.canvas.y + Game.WIDTH) * Game.INV_SCALE;
 			if(bottomRight.x > game.map.width - 2) bottomRight.x = game.map.width - 2;
 			if(bottomRight.y > game.map.height - 2) bottomRight.y = game.map.height - 2;
@@ -88,6 +100,8 @@ package com.robotacid.ui {
 			bitmap.visible = false;
 		}
 		
+		/* Draws the overlay for this frame. Everything is in level pixels, and renderer.bitmap's position is
+		 * the view's top left corner in the level, so that is taken off each time */
 		public function render():void{
 			
 			var i:int, r:int, c:int;
@@ -100,6 +114,7 @@ package com.robotacid.ui {
 			bitmapData.fillRect(bitmapData.rect, 0x0);
 			
 			// render settings
+			// blue: the collider that another one is resting on, green: the colliders
 			if(menuList.renderCollisionList.selection == EditorMenuList.ON){
 				// parent colliders
 				for(i = 0; i < game.world.colliders.length; i++){
@@ -148,6 +163,8 @@ package com.robotacid.ui {
 				Surface.draw(gfx, Game.SCALE, topLeft, bottomRight);
 				bitmapData.draw(sprite, new Matrix(1, 0, 0, 1, -renderer.bitmap.x, -renderer.bitmap.y));
 			}
+			// for each character: a pink square on its tile, a pale blue line to its target, and in red its
+			// path and altNode, or in dark blue the stretch it is patrolling
 			if(menuList.renderAIPathsList.selection == EditorMenuList.ON){
 				gfx.clear();
 				rect.width = rect.height = 5;
@@ -188,6 +205,7 @@ package com.robotacid.ui {
 						}
 					}
 				}
+				// the same for the player's side, without patrols
 				for(i = 0; i < Brain.playerCharacters.length; i++){
 					character = Brain.playerCharacters[i];
 					rect.x = -renderer.bitmap.x + character.mapX * Game.SCALE;

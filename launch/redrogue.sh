@@ -49,8 +49,6 @@ else
 	set -- --fullscreen
 fi
 
-# the arrow keys always move, whatever keys the player has chosen in the game.
-# the rest are the game's default keys: space is the menu, f z x c v m 1 2 are hot keys
 saves=${REDROGUE_SAVES:-$here/saves}
 if mkdir -p "$saves/localhost" 2>/dev/null && [ -w "$saves/localhost" ]; then
 	# bring along a save made before the saves folder existed, from where Ruffle kept it
@@ -62,7 +60,9 @@ if mkdir -p "$saves/localhost" 2>/dev/null && [ -w "$saves/localhost" ]; then
 	set -- "$@" --save-directory "$saves"
 fi
 
-# which controller button sits on which key (key code:name), for the game's prompts
+# which controller button sits on which key (key code:name), for the game's prompts. This only names
+# the buttons: the -B options at the end (or the Steam layout, on a Deck) do the mapping, so change
+# both together, and in redrogue.cmd too
 pad=${REDROGUE_PAD:-}
 if [ -z "$pad" ]; then
 	if [ "${SteamDeck:-}" = 1 ] || ls /dev/input/js* >/dev/null 2>&1; then pad=1; else pad=0; fi
@@ -94,6 +94,7 @@ collect() {
 			name=$(printf %s "${rest%% *}" | tr -cd 'A-Za-z0-9._-')
 			case "$name" in ""|.*) continue ;; esac
 			data=${rest#* }
+			# appended, not overwritten: a large file comes in several lines with the same name.
 			# stop at the first character that is not base64 (the player may end a line with colour codes)
 			printf %s "${data%%[!A-Za-z0-9+/=]*}" | base64 -d >> "$files/$name" 2>/dev/null
 			;;
@@ -107,6 +108,9 @@ else
 	collect() { cat >> "$log"; }
 fi
 
+# the arrow keys always move, whatever keys the player has chosen in the game.
+# the rest are the game's default keys: space is the menu, f z x c v m 1 2 are hot keys
+#
 # REDROGUE_ARGS is passed on to Ruffle as it is, for extra options
 # shellcheck disable=SC2086
 "$ruffle" "$@" ${REDROGUE_ARGS:-} --no-gui -Pautostart=1 \

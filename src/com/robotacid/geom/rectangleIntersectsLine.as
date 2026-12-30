@@ -5,6 +5,9 @@ package com.robotacid.geom {
 	 *
 	 * Does rect intersect line?
 	 *
+	 * Not used by the game. The first two tests refer to an x and y that are not defined in this file, where
+	 * the rest use rect.x and rect.y.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	
@@ -18,6 +21,7 @@ package com.robotacid.geom {
 			(line.a.x >= rect.x && line.a.x < rect.x + rect.width && line.b.x >= rect.x && line.b.x < rect.x + rect.width && (line.a.y < rect.y && line.b.y > rect.y + rect.height - 1 || line.b.y < rect.y && line.a.y > rect.y + rect.height - 1)) ||
 			(line.a.y >= rect.y && line.a.y < rect.y + rect.height && line.b.y >= rect.y && line.b.y < rect.y + rect.height && (line.a.x < rect.x && line.b.x > rect.x + rect.width - 1 || line.b.x < rect.x && line.a.x > rect.x + rect.width - 1))
 		) return true;
+		// (all four corners on the same side of the line is a miss)
 		// one last test: check for correspoding dot products from the corners
 		var vx:Number, vy:Number, dots:int;
 		vx = rect.x - line.a.x;

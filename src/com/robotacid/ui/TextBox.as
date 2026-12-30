@@ -9,6 +9,16 @@ package com.robotacid.ui {
 	/**
 	 * Custom bitmap font
 	 *
+	 * Draws text into its own bitmapData, one image for each character. The images are embedded below,
+	 * and init() has to be called once before the first TextBox is made.
+	 *
+	 * Usage: set the properties (align, wordWrap, marquee...), then set text, which lays the text out
+	 * and draws it. Changing a property afterwards has no effect until the text is set again, or until
+	 * draw() for those that only matter to drawing (align, alignVert, backgroundCol, borderCol).
+	 *
+	 * All text is shown in upper case. There is no markup other than line breaks: "\n", "\r" or "|"
+	 * start a new line. A character with no image in the font is shown as a space.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class TextBox extends Bitmap{
@@ -69,9 +79,11 @@ package com.robotacid.ui {
 		[Embed(source = "../../../assets/font/ASTERISK.png")] public static var ASTERISK:Class;
 		[Embed(source = "../../../assets/font/QUOTES.png")] public static var QUOTES:Class;
 		
+		// every embedded character. init() makes the name for each from its variable's name, so a new one
+		// needs an Embed line above, an entry here, and a line in updateText() if it is not a letter or digit
 		public static const CHARACTER_CLASSES:Array = [A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z, NUMBER_0, NUMBER_1, NUMBER_2, NUMBER_3, NUMBER_4, NUMBER_5, NUMBER_6, NUMBER_7, NUMBER_8, NUMBER_9, APOSTROPHE, BACKSLASH, COLON, COMMA, EQUALS, EXCLAMATION, FORWARDSLASH, HYPHEN, LEFT_BRACKET, PLUS, QUESTION, RIGHT_BRACKET, SEMICOLON, STOP, AT, UNDERSCORE, PERCENT, ASTERISK, QUOTES];
 		
-		public static var characters:Array;
+		public static var characters:Array; // used as a hash: name ("A", "7", "COMMA") -> BitmapData
 		
 		public var lines:Array;						// a 2D array of all the bitmapDatas used, in lines
 		public var lineWidths:Array;				// the width of each line of text (used for alignment)
@@ -82,26 +94,28 @@ package com.robotacid.ui {
 		public var lineSpacing:int;					// line_spacing: distance between each line of copy
 		public var wordWrap:Boolean;				// turns wordWrap on and off
 		public var marquee:Boolean;					// sets up marquee scroll for lines that exceed the width (wordWrap must be false)
-		public var backgroundCol:uint;
+		public var backgroundCol:uint; // ARGB, 0x0 for see-through
 		public var borderCol:uint;
 		public var backgroundAlpha:Number;
-		public var leading:int;
+		public var leading:int; // pixels between the top of a line and its characters
 		
 		protected var _colorInt:uint;				// the actual uint of the color being applied
 		protected var _color:ColorTransform;		// a color transform object that is applied to the whole TextBox
 		
 		protected var whitespaceLength:int;			// the distance a whitespace takes up
 		
+		// the size in pixels, border included. The Bitmap's own width and height change with scaling
 		protected var _width:int;
 		protected var _height:int;
 		protected var _text:String;
-		protected var borderRect:Rectangle;
-		protected var boundsRect:Rectangle;
-		protected var maskRect:Rectangle;
-		protected var marqueeLines:Vector.<TextBoxMarquee>;
+		protected var borderRect:Rectangle; // the area inside the 1 pixel border
+		protected var boundsRect:Rectangle; // the area text can be drawn in
+		protected var maskRect:Rectangle; // the visible part of a character that crosses boundsRect
+		protected var marqueeLines:Vector.<TextBoxMarquee>; // one for each line, null for a line that fits
 		
-		public static const BORDER_ALLOWANCE:int = 2;
+		public static const BORDER_ALLOWANCE:int = 2; // pixels between the edge of the box and the text
 		
+		/* Size in pixels, colours in ARGB. Pass 0x0 for both colours to have text with nothing behind it */
 		public function TextBox(_width:Number, _height:Number, backgroundCol:uint = 0xFF111111, borderCol:uint = 0xFF999999) {
 			this._width = _width;
 			this._height = _height;
@@ -146,6 +160,7 @@ package com.robotacid.ui {
 			}
 		}
 		
+		/* Lays out and draws the text */
 		public function set text(str:String):void{
 			_text = str;
 			updateText();
@@ -160,6 +175,8 @@ package com.robotacid.ui {
 		public function get color():uint {
 			return _colorInt;
 		}
+		/* Tints the whole box, border and background included.
+		 * note: white only forgets the tint, one that is already on the Bitmap stays */
 		public function set color(c:uint):void {
 			_colorInt = c;
 			if(c == 0xFFFFFF) {
@@ -174,6 +191,7 @@ package com.robotacid.ui {
 			if(_color) transform.colorTransform = _color;
 		}
 		
+		/* Changes the size and lays the text out again. This makes a new bitmapData */
 		public function setSize(width:int, height:int):void{
 			_width = width;
 			_height = height;
@@ -187,6 +205,10 @@ package com.robotacid.ui {
 		/* Calculates an array of BitmapDatas needed to render the text */
 		protected function updateText():void{
 			
+			// Letters are added to the current line one by one. When a line gets too wide, everything from
+			// wordBeginning on is moved to a new line. For that, three widths are kept: the line so far, the
+			// line up to the end of the last complete word, and the word being added
+			//
 			// we create an array called lines that holds references to all of the
 			// bitmapDatas needed and structure it like the text
 			
@@ -246,6 +268,9 @@ package com.robotacid.ui {
 				else if(c == "*") c = "ASTERISK";
 				else if(c == "\"") c = "QUOTES";
 				
+				// the special characters with no image (POUND, AMPERSAND, DOLLAR, TILDE, the braces) are not in
+				// "characters", so they become spaces further down
+				//
 				// new line characters
 				if(c == "\n" || c == "\r" || c == "|"){
 					lines.push(currentLine);
@@ -274,6 +299,7 @@ package com.robotacid.ui {
 				
 				// the character is a SPACE or unrecognised and will be treated as a SPACE
 				} else {
+					// only the first space after a word marks its end, so trailing spaces do not count in the width
 					if(currentLine.length > 0 && currentLine[currentLine.length - 1]){
 						completeWordsWidth = currentLineWidth;
 					}
@@ -309,6 +335,7 @@ package com.robotacid.ui {
 						continue;
 					}
 					
+					// move the unfinished word to a new line
 					newLine = currentLine.splice(wordBeginning, currentLine.length - wordBeginning);
 					newTextLine = currentTextLine.splice(wordBeginning, currentTextLine.length - wordBeginning);
 					lines.push(currentLine);
@@ -331,13 +358,14 @@ package com.robotacid.ui {
 				marqueeLines = new Vector.<TextBoxMarquee>();
 				var offset:int;
 				for(i = 0; i < lineWidths.length; i++){
+					// how far the text sticks out, as a negative number
 					offset = (_width - BORDER_ALLOWANCE * 2) - lineWidths[i];
 					marqueeLines[i] = offset < 0 ? new TextBoxMarquee(offset) : null;
 				}
 			}
 		}
 		
-		/* Render */
+		/* Render the text that was laid out by updateText() */
 		public function draw():void{
 			
 			drawBorder();
@@ -350,7 +378,7 @@ package com.robotacid.ui {
 			var alignY:int;
 			var char:BitmapData;
 			var offset:Point;
-			var wordBeginning:int = 0;
+			var wordBeginning:int = 0; // index of the first letter of a word, which has no tracking before it
 			var linesHeight:int = lineSpacing * lines.length;
 			
 			for(i = 0; i < lines.length; i++, point.y += lineSpacing){
@@ -364,6 +392,7 @@ package com.robotacid.ui {
 				for(j = 0; j < lines[i].length; j++){
 					char = lines[i][j];
 					
+					// (worked out again for each character, though it is the same for a whole line)
 					// alignment to bitmap
 					if(align == "left"){
 						alignX = 0;
@@ -381,6 +410,7 @@ package com.robotacid.ui {
 					}
 					
 					// print to bitmapdata
+					// null is a space
 					if(char){
 						if(j > wordBeginning){
 							x += tracking;
@@ -404,6 +434,8 @@ package com.robotacid.ui {
 								// going to make a glib assumption that the TextBox won't be smaller than a single character
 								maskRect.x = point.x >= boundsRect.x ? 0 : point.x - boundsRect.x;
 								maskRect.y = point.y >= boundsRect.y ? 0 : point.y - boundsRect.y;
+								// right and bottom edges: cut the size. Left and top edges are done below, by starting further
+								// into the character and drawing it at the edge
 								maskRect.width = point.x + char.rect.width <= boundsRect.x + boundsRect.width ? char.rect.width : (boundsRect.x + boundsRect.width) - point.x;
 								maskRect.height = point.y + char.rect.height <= boundsRect.y + boundsRect.height ? char.rect.height : (boundsRect.y + boundsRect.height) - point.y;
 								if(point.x < boundsRect.x){
@@ -431,7 +463,12 @@ package com.robotacid.ui {
 			if(_color) transform.colorTransform = _color;
 		}
 		
-		/* Get a list of rectangles describing character positions for performing transforms */
+		/* Get a list of rectangles describing character positions for performing transforms, in reading
+		 * order and without the spaces. Sleep uses it to move the letters one by one.
+		 *
+		 * The layout is the same as in draw(), a change there has to be made here too.
+		 * note: for a character that crosses the edge of the box the rectangle is relative to the character,
+		 * not to the box */
 		public function getCharRects():Vector.<Rectangle>{
 			
 			var rects:Vector.<Rectangle> = new Vector.<Rectangle>();
@@ -473,7 +510,7 @@ package com.robotacid.ui {
 						alignY = _height - linesHeight;
 					}
 					
-					// print to bitmapdata
+					// store the character's position
 					if(char){
 						if(j > wordBeginning){
 							x += tracking;
@@ -526,7 +563,10 @@ package com.robotacid.ui {
 			return rects;
 		}
 		
-		/* Move rectangles of pixels and applies colorTransforms, the transforms are applied sequentially */
+		/* Move rectangles of pixels and applies colorTransforms, the transforms are applied sequentially
+		 *
+		 * The three lists go together by index. Moves what is in the bitmap now, so call draw() first to
+		 * start from the original text */
 		public function applyTranformRects(sources:Vector.<Rectangle>, destinations:Vector.<Point>, colorTransforms:Vector.<ColorTransform> = null):void{
 			var source:Rectangle, destination:Point, colorTransform:ColorTransform;
 			var buffer:BitmapData = bitmapData.clone();
@@ -542,7 +582,8 @@ package com.robotacid.ui {
 			}
 		}
 		
-		/* Update lines that have been assigned TextBoxMarquees */
+		/* Update lines that have been assigned TextBoxMarquees, then draws everything again. Call it every
+		 * frame. Needs marquee on and wordWrap off before the text was set, or there are no marqueeLines */
 		public function updateMarquee():void{
 			var marquee:TextBoxMarquee;
 			for(var i:int = 0; i < marqueeLines.length; i++){
@@ -562,12 +603,14 @@ package com.robotacid.ui {
 			draw();
 		}
 		
-		/* Applies a ColorTransform to a line of text */
+		/* Applies a ColorTransform to a line of text, counted from the top. It changes the pixels, so it is
+		 * lost at the next draw() */
 		public function setLineCol(n:int, col:ColorTransform):void{
 			var disableRect:Rectangle = new Rectangle(BORDER_ALLOWANCE, BORDER_ALLOWANCE + n * lineSpacing, _width - BORDER_ALLOWANCE * 2, lineSpacing - 1);
 			bitmapData.colorTransform(disableRect, col);
 		}
 		
+		/* Clears the box to its border and background */
 		public function drawBorder():void{
 			bitmapData.fillRect(bitmapData.rect, borderCol);
 			bitmapData.fillRect(borderRect, backgroundCol);

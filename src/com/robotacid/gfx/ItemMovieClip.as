@@ -11,7 +11,12 @@ package com.robotacid.gfx {
 	import flash.geom.Rectangle;
 	
 	/**
-	 * ...
+	 * Graphics for the weapons and armour that need more than a still picture: those that copy the pose of
+	 * the character using them, and special effects such as blood and invisibility.
+	 *
+	 * Library.getItemGfx() makes one for each item marked ItemMovieClip in its tables. The item is a child of
+	 * the character's MovieClip while it is equipped, and Character.render() calls render() each frame.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class ItemMovieClip extends MovieClip {
@@ -20,17 +25,24 @@ package com.robotacid.gfx {
 		public static var renderer:Renderer;
 		
 		// in extending MovieClip we get a conflict with "name"
+		// Item.name and Item.type
 		public var _name:int;
 		public var _type:int;
 		
+		// the actual graphic. Stays null for invisibility, which is drawn from the images below
 		public var gfx:DisplayObject;
+		// invisibility: bitmapData is what was behind the character on this frame, buffer is the frame before.
+		// bufferLoaded is false until there has been a frame before
 		public var buffer:BitmapData;
 		public var bitmapData:BitmapData;
 		private var bufferLoaded:Boolean;
 		
+		// the outline of the character, shared as it is drawn again for each use
 		public static var characterMask:BitmapData;
 		public static var point:Point = new Point();
 		public static var rect:Rectangle;
+		// p stays at 0, 0. dx, dy is from the character's position (middle of the feet) to the top left of the
+		// captured area
 		public static var p:Point = new Point();
 		public static var dx:Number;
 		public static var dy:Number;
@@ -38,9 +50,11 @@ package com.robotacid.gfx {
 		public static var vx:Number;
 		public static var vy:Number;
 		
+		// just over a tile, room for one character
 		public static const CAPTURE_WIDTH:int = 18;
 		public static const CAPTURE_HEIGHT:int = 18;
 		
+		/* name and type are those of the Item, curseState only matters to the leech weapon */
 		public function ItemMovieClip(name:int, type:int, curseState:int = 0) {
 			this._name = name;
 			this._type = type;
@@ -109,6 +123,7 @@ package com.robotacid.gfx {
 			}
 		}
 		
+		/* Called once by Renderer.init() */
 		public static function init():void{
 			characterMask = new BitmapData(CAPTURE_WIDTH, CAPTURE_HEIGHT, true, 0x0);
 			rect = new Rectangle(0, 0, CAPTURE_WIDTH, CAPTURE_HEIGHT);
@@ -118,6 +133,7 @@ package com.robotacid.gfx {
 		
 		/* Called before dropping the item to the floor */
 		public function setDropRender():void{
+			// back to a resting pose. The clips have the same frame labels as the characters
 			var mc:MovieClip = gfx as MovieClip;
 			
 			if(_type == Item.ARMOUR){
@@ -175,6 +191,7 @@ package com.robotacid.gfx {
 		
 		/* Called by the wielding Character.render() to apply the special animations the item requires */
 		public function render(character:Character, characterMc:MovieClip):void{
+			// not being worn at the moment
 			if(!parent || (gfx && !gfx.parent)) return;
 			
 			var mc:MovieClip = gfx as MovieClip;
@@ -190,6 +207,7 @@ package com.robotacid.gfx {
 					_name == Item.GOGGLES ||
 					_name == Item.YENDOR
 				){
+					// strike the same pose as the character
 					if(mc.currentLabel != characterMc.currentLabel) mc.gotoAndStop(characterMc.currentLabel);
 					
 				} else if(_name == Item.INDIFFERENCE){
@@ -197,6 +215,7 @@ package com.robotacid.gfx {
 					mc.parent.parent.alpha = Item.INDIFFERENCE_ALPHA;
 					
 				} else if(_name == Item.BLOOD){
+					// blood spatters from all over the character
 					if(character.state != Character.EXITING && character.state != Character.ENTERING){
 						if(game.frameCount){
 							var blit:BlitRect, print:BlitRect;
@@ -211,6 +230,12 @@ package com.robotacid.gfx {
 						}
 					}
 				} else if(_name == Item.INVISIBILITY){
+					// The effect of glass: the character is hidden, and in its outline is drawn what was behind it on the
+					// frame before, which wobbles as it moves.
+					//  1. draw the character's outline into characterMask, flipped if it faces left
+					//  2. keep the last picture in buffer, then take a new one of the background and level
+					//  3. cut the new picture to the outline
+					//  4. draw the last one over the level
 					if(character.state != Character.EXITING && character.state != Character.ENTERING){
 						point.x = -renderer.bitmap.x + (parent.x + dx);
 						point.y = -renderer.bitmap.y + (parent.y + dy);
@@ -233,6 +258,7 @@ package com.robotacid.gfx {
 							if(bufferLoaded) renderer.bitmapData.copyPixels(buffer, bitmapData.rect, point, null, null, true);
 							else bufferLoaded = true;
 						}
+					// walking through a door: just hide
 					} else {
 						parent.visible = false;
 					}

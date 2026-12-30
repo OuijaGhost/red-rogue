@@ -12,27 +12,56 @@
 	* Keeps the game content limited to a window surrounding the available view
 	* Also converts item indices to objects with the aid of the MapTileConverter
 	*
+	* There are two sets of data per layer:
+	*
+	* - mapLayers[layer][y][x]: the whole level. A cell holds null, a tile id (see MapTileConverter), an
+	*   Entity that is asleep, or an Array of those when several things share the tile
+	* - activeMapLayers[layer][row][column]: the objects standing in the window. Row 0 / column 0 is the
+	*   window's top left tile, topLeft, not tile 0,0 of the level
+	*
+	* When a row or column enters the window, MapTileConverter.createTile() turns each of its cells into
+	* live objects and empties the cell. When it leaves, remove() is called on each object, and
+	* Entity.remove() puts the object itself (not an id) back into the mapLayers cell at its
+	* mapX, mapY, mapZ. An object is only ever built from an id once; its state survives being scrolled off
+	*
+	* Objects with Entity.free set (monsters, critters, dropped items) are not kept in activeMapLayers as
+	* they wander. They test for themselves whether they left the window, with intersects() or contains(),
+	* and call their own remove()
+	*
+	* One instance is created by Game.setLevel() and reused for every level by newMap(). Renderer.main()
+	* calls main() once a frame after the camera has moved the canvas. The two lower layers are painted to
+	* bitmaps by layerToBitmapData(), so in practice only ENTITY_LAYER scrolls
+	*
 	* @author Aaron Steed, robotacid.com
 	*/
 	public class MapTileManager {
 		
 		public var converter:MapTileConverter;
 		
+		// the area of the level in play, in pixels. Game.setLevel() narrows it to leave out secret rooms and
+		// Stone.death() widens it when one is opened. Teleports only pick targets inside it
 		public var mapRect:Rectangle;
 		
 		// lists
+		// map, activeMap, mapRowsIndex, mapColsIndex, topLeft, bottomRight and bitmapLayer are shortcuts to
+		// the entries for the current layer, set by changeLayer()
 		public var map:Array;
 		public var mapLayers:Array;
 		public var activeMap:Array;
 		public var activeMapLayers:Array;
+		// the level row / column numbers currently in the window, in order
 		public var mapRowsIndex:Vector.<int>;
 		public var mapRowsIndexLayers:Vector.<Vector.<int>>;
 		public var mapColsIndex:Vector.<int>;
 		public var mapColsIndexLayers:Vector.<Vector.<int>>;
+		// tiles the window extends past the view on each side, one entry per layer
 		public var borderX:Vector.<int>;
 		public var borderY:Vector.<int>;
+		// false for layers that main() and init() leave alone
 		public var updateLayer:Vector.<Boolean>;
+		// true for layers whose tiles are painted from BlitRects instead of becoming objects
 		public var bitmapLayers:Vector.<Boolean>;
+		// bounds of the window in tiles, bottomRight is exclusive
 		public var topLeftLayers:Vector.<Pixel>;
 		public var bottomRightLayers:Vector.<Pixel>;
 		
@@ -43,35 +72,41 @@
 		public var canvas:Sprite;
 		public var scrollX:Boolean;
 		public var scrollY:Boolean;
-		public var scale:Number;
-		public var width:int;
+		public var scale:Number; // pixels per tile
+		public var width:int; // size of the level in tiles
 		public var height:int;
-		public var viewWidth:Number;
+		public var viewWidth:Number; // size of the visible view in pixels
 		public var viewHeight:Number;
-		public var tilesWidth:int;
+		public var tilesWidth:int; // size of the visible view in tiles, rounded up
 		// set when the view changes width - the next main() adds and removes columns on both sides
 		public var refit:Boolean = false;
 public var tilesHeight:int;
+		// canvas position at the last update, in tiles. The canvas moves opposite to the view, so these are
+		// zero or negative over most of the level
 		public var lastCanvasMapX:int;
 		public var lastCanvasMapY:int;
+		// bounds of the window on masterLayer in pixels, what contains() and intersects() test against
 		public var scrollTopleftX:int;
 		public var scrollTopleftY:int;
 		public var scrollBottomrightX:int;
 		public var scrollBottomrightY:int;
-		public var masterLayer:int;
-		public var invScale:Number;
+		public var masterLayer:int; // the layer that the scroll bounds above follow
+		public var invScale:Number; // 1 / scale, tiles per pixel
 		public var topLeft:Pixel;
 		public var bottomRight:Pixel;
 		
 		private var tempArray:Array;
 		private var n:int;
 		
+		// layers, the same order as Map.BACKGROUND, Map.BLOCKS and Map.ENTITIES
 		public static const BACKGROUND_LAYER:int = 0;
 		public static const BLOCK_LAYER:int = 1;
 		public static const ENTITY_LAYER:int = 2;
 		
 		public static const TOTAL_LAYERS:int = 3;
 		
+		/* width and height are the level size in tiles, viewWidth and viewHeight are in pixels.
+		 * setLayers() must be called before the manager can be used */
 		public function MapTileManager(game:Game, canvas:Sprite, scale:Number, width:int, height:int, viewWidth:Number, viewHeight:Number){
 			this.canvas = canvas;
 			this.scale = scale;
@@ -83,6 +118,7 @@ public var tilesHeight:int;
 			converter = new MapTileConverter(this, game, Game.renderer);
 			scrollX = true;
 			scrollY = true;
+			// only entities need a margin, they have to be live before they come into view
 			setBorder([0, 0, 3], [0, 0, 3]);
 			tilesWidth = Math.ceil(viewWidth * invScale);
 			tilesHeight = Math.ceil(viewHeight * invScale);
@@ -166,6 +202,8 @@ public var tilesHeight:int;
 			var r:int, c:int, item:BlitRect;
 			for(r = 0; r < height; r++) {
 				for(c = 0; c < width; c++) {
+					// bitmapLayers[n] is set, so this returns the graphic from ID_TO_GRAPHIC and leaves the
+					// map cell as it is
 					item = converter.createTile(c, r) as BlitRect;
 					if(item){
 						item.x = c * scale;
@@ -220,7 +258,10 @@ public var tilesHeight:int;
 			lastCanvasMapY = (canvas.y * invScale) >> 0;
 		}
 		
-		/* Paint the initial view when a level starts and initialise the scrolling arrays */
+		/* Paint the initial view when a level starts and initialise the scrolling arrays
+		 *
+		 * x and y are the tile to center the view on. The old window is dropped without calling remove() on
+		 * its contents, so Content.recycleLevel() must have collected them first */
 		public function init(x:int, y:int):void{
 			
 			var halfTilesWidth:int = Math.round(tilesWidth*0.5);
@@ -230,6 +271,7 @@ public var tilesHeight:int;
 			lastCanvasMapX = (canvas.x / scale) >> 0;
 			lastCanvasMapY = (canvas.y / scale) >> 0;
 			
+			// the first window has twice the usual border on each side, main() trims it as the view scrolls
 			var rezLeft:int = x - halfTilesWidth - borderX[masterLayer] * 2;
 			var rezTop:int = y - halfTilesHeight - borderY[masterLayer] * 2;
 			var rezRight:int = rezLeft + tilesWidth + borderX[masterLayer] * 4;
@@ -255,6 +297,8 @@ public var tilesHeight:int;
 				activeMapLayers[i] = [];
 				mapRowsIndexLayers[i] = new Vector.<int>();
 				mapColsIndexLayers[i] = new Vector.<int>();
+				// changeLayer() must follow the assignments above, it copies the references. The columns are
+				// listed before any row is pushed because pushRow() reads them to know what to create
 				changeLayer(i);
 				if(updateLayer[i]){
 					for(c = rezLeft; c < rezRight; c++){
@@ -280,6 +324,9 @@ public var tilesHeight:int;
 		}
 		
 		/* Get the tile at a given position, whether it is in the activeMap or the map */
+		/* Returns null, an object, a tile id, or an Array of them. Coordinates are in tiles.
+		 *
+		 * Free roaming objects that are awake are in neither array, so they are not found here */
 		public function getTile(x:int, y:int, layer:int):*{
 			if(x < 0 || y < 0 || x >= width || y >= height) return null;
 			if(x < topLeftLayers[layer].x || y < topLeftLayers[layer].y || x >= bottomRightLayers[layer].x || y >= bottomRightLayers[layer].y){
@@ -290,6 +337,8 @@ public var tilesHeight:int;
 		}
 		
 		/* Add an object to the MapTileManager */
+		/* Several things on one tile are held as an Array. This does not wake the object up: in the window it
+		 * should already be live, out of the window it is stored until it scrolls in */
 		public function addTile(tile:*, x:int, y:int, layer:int):void{
 			changeLayer(layer);
 			if(x < topLeft.x || y < topLeft.y || x >= bottomRight.x || y >= bottomRight.y){
@@ -316,6 +365,8 @@ public var tilesHeight:int;
 		}
 		
 		/* Remove an object from the MapTileManager */
+		/* x and y are the tile the object was filed under. Does nothing if the object is not there, and does
+		 * not deactivate the object */
 		public function removeTile(tile:*, x:int, y:int, layer:int):void{
 			var i:int;
 			changeLayer(layer);
@@ -356,12 +407,18 @@ public var tilesHeight:int;
 		 * Some layers will obviously need to expand further beyond the view port to preserve the illusion
 		 */
 		public function main():void{
+			// the canvas moves opposite to the view, so -canvasMapX is the left most visible column and
+			// -canvasMapY the top row
 			var canvasMapX:int = (canvas.x * invScale) >> 0;
 			var canvasMapY:int = (canvas.y * invScale) >> 0;
 			var diff:int;
 			for(var i:int = 0; i < layers; i++) {
 				changeLayer(i);
 				if(updateLayer[i]){
+					// each direction first adds tiles on the leading side up to the border, then removes
+					// those beyond the border on the trailing side. More than one can be needed in a frame
+					// (teleporting, for example). topLeft and bottomRight are kept in step one at a time,
+					// because the objects made or removed on the way may look up tiles
 					if(scrollX){
 						// scroll left - adding to the left, destroying on the right, canvas moving right
 						if(canvasMapX > lastCanvasMapX || refit){
@@ -494,21 +551,21 @@ public var tilesHeight:int;
 }
 		// LEFT RIGHT PUSHER POPPERS =========================================================
 		
-		/* Add a column of content left of view */
+		/* Add a column of content right of the view, x is the level column */
 		protected function pushCol(x:Number):void{
 			mapColsIndex.push(x);
 			for(var y:int = 0; y < mapRowsIndex.length; y++){
 				activeMap[y].push(converter.createTile(x, y + mapRowsIndex[0]));
 			}
 		}
-		/* Add a column of content right of the view */
+		/* Add a column of content left of the view, x is the level column */
 		protected function unshiftCol(x:Number):void{
 			mapColsIndex.unshift(x);
 			for(var y:int = 0; y < mapRowsIndex.length; y++){
 				activeMap[y].unshift(converter.createTile(x, y + mapRowsIndex[0]));
 			}
 		}
-		/* Remove a column of content left of the view */
+		/* Remove a column of content right of the view */
 		protected function popCol():void{
 			for(var y:int = 0; y < mapRowsIndex.length; y++){
 				if(activeMap[y][mapColsIndex.length - 1]) {
@@ -525,7 +582,7 @@ public var tilesHeight:int;
 			}
 			mapColsIndex.pop();
 		}
-		/* Remove a column of content right of the view */
+		/* Remove a column of content left of the view */
 		protected function shiftCol():void{
 			for(var y:int = 0; y < mapRowsIndex.length; y++){
 				if(activeMap[y][0] != null) {

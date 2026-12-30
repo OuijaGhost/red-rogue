@@ -9,6 +9,7 @@ package com.robotacid.geom {
 	 */
 	
 	public function rectangleIntersectsCircle(rect:Rectangle, cx:Number, cy:Number, r:Number):Boolean{
+		// find the point in the rectangle nearest to the center of the circle, then measure the distance to it
 		var testX:Number = cx;
 		var testY:Number = cy;
 		if(testX < rect.x) testX = rect.x;

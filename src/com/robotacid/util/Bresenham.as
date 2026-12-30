@@ -3,17 +3,23 @@
 	import flash.display.BitmapData;
 	
 	/**
-	 * Bresenham ray casting algorithm. Returns a vector to resolve a collision with pixels.
-	 * 
+	 * Bresenham ray casting algorithm. Tells whether a line hits a pixel of a given colour.
+	 *
+	 * Imported by LightMap but not called.
+	 *
 	 * @author Aaron Steed
 	 */
 	public class Bresenham {
 		
-		/* Strict mode walks the entire length of the line before returning a result */
+		/* Strict mode walks the entire length of the line before returning a result
+		 * note: rayCast() does not read this, nor the "escape" and "free" flags below */
 		public static var strict:Boolean = true;
 		
+		// Working values of rayCast(), static to save on creating locals.
+		// xd,yd is the length of the line on each axis
 		private static var xd:int, yd:int;
 		private static var i:int, x:int, y:int;
+		// 0 to 7, -1 for lines on a border between octants
 		private static var octant:int;
 		private static var n:int;
 		private static var error:int;
@@ -21,17 +27,18 @@
 		private static var tempx:int, tempy:int;
 		private static var free:Boolean = false;
 		
-		/* Walks a line from x1,y1 to x2,y2. Any value that shows up through the mask results in the algorithm returning an escape vector
-		 * that would place the would be pixel line walker outside of the pixel wall it encountered. The important question to ask
-		 * is what mask to use. We want a mask that returns 0 for any pixel we consider empty, and non zero otherwise.
-		 * 
-		 * @param p the escape vector object that is passed in to the algorithm to save on object creation
+		/* Walks a line from x1,y1 to x2,y2. Returns true as soon as it finds a pixel that is exactly the colour
+		 * "col", alpha included, false if there is none. Both ends of the line are tested.
+		 *
+		 * Lines pointing up (octants 4 to 7) are walked from the other end, which makes no difference to the
+		 * result.
+		 *
 		 * @param x1 start x position
 		 * @param y1 start y position
 		 * @param x2 end x position
 		 * @param y2 end y position
 		 * @param data the BitmapData object being tested
-		 * @param mask a mask that each pixel tested is filtered through. The default mask tests for any non transparent pixel.
+		 * @param col the 32 bit ARGB colour to look for
 		 */
 		public static function rayCast(x1:int, y1:int, x2:int, y2:int, data:BitmapData, col:uint):Boolean{
 			xd = x2 - x1;

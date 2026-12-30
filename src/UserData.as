@@ -24,7 +24,15 @@ package {
 	 *
 	 * Games are saved when going down stairs and through the menu. The difference being that
 	 * a menu save will only capture the current state of the menu - not the player.
-	 * 
+	 *
+	 * There are two objects, both plain data (characters, items and portals are kept as XML):
+	 *  settings  - outlives a character: options, keys, unlocked lore, the items left in the outside areas
+	 *  gameState - the current run, replaced by initGameState() on a new game
+	 *
+	 * saveSettings() and saveGameState() copy the running game into these objects, push() writes the
+	 * objects to disk and pull() reads them back. Game's constructor makes the defaults and then calls
+	 * pull(), so a save made before a setting existed still gets a value for it.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class UserData {
@@ -35,11 +43,13 @@ package {
 		public static var settings:Object;
 		public static var gameState:Object;
 		
+		// serialised copies, only set while a save or load is under way
 		public static var settingsBytes:ByteArray;
 		public static var gameStateBytes:ByteArray;
 		
 		private static var loadSettingsCallback:Function;
 		
+		// stops push() and pull(), so the test bed can not overwrite a real save
 		public static var disabled:Boolean = false;
 		
 		private static var i:int;
@@ -48,6 +58,8 @@ package {
 			
 		}
 		
+		/* Writes settings, and gameState unless settingsOnly, to the shared object on disk. Only writes what
+		 * is already in those objects, call saveSettings() or saveGameState() first to capture the game */
 		public static function push(settingsOnly:Boolean = false):void{
 			if(disabled) return;
 			
@@ -73,6 +85,7 @@ package {
 			}
 		}
 		
+		/* Reads the save over the top of the default settings and gameState, which must exist already */
 		public static function pull():void{
 			if(disabled) return;
 			
@@ -108,13 +121,15 @@ package {
 			}
 		}
 		
+		/* Wipes the save back to defaults: settings and unlocked lore as well as the current game */
 		public static function reset():void{
 			initSettings();
 			initGameState();
 			push();
 		}
 		
-		/* Overwrites matching variable names with source to target */
+		/* Copies every variable in source on to target, replacing those of the same name. Variables that only
+		 * target has are left alone. It is one level deep: an object in source replaces the whole object */
 		public static function overwrite(target:Object, source:Object):void{
 			for(var key:String in source){
 				target[key] = source[key];
@@ -125,16 +140,19 @@ package {
 		public static function initGameState():void{
 			var i:int, j:int, xml:XML;
 			
+			// note: runeNameBuffer is not used after this
 			var runeNameBuffer:Array;
 			if(gameState) runeNameBuffer = gameState.runeNames.slice();
 			
 			gameState = {
 				player:{
+					// a new game starts on level 1, as though the player had walked in by the stairs from the overworld
 					previousLevel:Map.OVERWORLD,
 					previousPortalType:Portal.STAIRS,
 					previousMapType:Map.AREA,
 					currentLevel:1,
 					currentMapType:Map.MAIN_DUNGEON,
+					// null xml means there is no character to restore, Game.setLevel() and the title menu test for this
 					xml:null,
 					health:0,
 					xp:0,
@@ -167,6 +185,7 @@ package {
 		/* Save the state of the identification game when identified runes are left in areas */
 		public static function saveRuneNamesFromFloor():void{
 			var i:int, j:int, k:int, children:XMLList, xml:XML, chests:Array;
+			// only runes still in a chest in an area keep their names from one game to the next
 			var name:int, type:int;
 			var total:int = Item.stats["rune names"].length;
 			settings.savedRuneNames.length = 0.
@@ -200,6 +219,7 @@ package {
 			}
 		}
 		
+		/* Data for a fresh minion. gameState.minion becomes false when the minion dies */
 		public static function initMinion():void{
 			gameState.minion = {
 				xml:null,
@@ -207,6 +227,8 @@ package {
 			};
 		}
 		
+		/* Data for a fresh balrog. mapLevel is the dungeon level it is on, Content sets the real one.
+		 * gameState.balrog becomes false when the balrog dies */
 		public static function initBalrog():void{
 			gameState.balrog = {
 				xml:null,
@@ -215,6 +237,8 @@ package {
 			};
 		}
 		
+		/* Captures the player, minion, inventory and quests into gameState. The arguments are the level about
+		 * to be entered, not the one being left: a restored game starts at the entrance of that level */
 		public static function saveGameState(currentLevel:int, currentMapType:int):void{
 			gameState.player.previousLevel = Player.previousLevel;
 			gameState.player.previousPortalType = Player.previousPortalType;
@@ -237,20 +261,25 @@ package {
 		/* Create the default settings object to initialise the game from */
 		public static function initSettings():void{
 			settings = {
+				// in order: up, down, left, right, menu, then the ten hot keys (see Game.UP_KEY and on)
 				customKeys:[Key.W, Key.S, Key.A, Key.D, Keyboard.SPACE, Key.F, Key.Z, Key.X, Key.C, Key.V, Key.M, Key.NUMBER_1, Key.NUMBER_2, Key.NUMBER_3, Key.NUMBER_4],
 				sfx:true,
 				music:true,
 				screenshakeOff:false,
+				// view options, see Game.fitStage() and Game.applySmoothing()
 				wideView:true,
 				wholeScale:false,
 				smoothScale:false,
 				autoSortInventory:true,
+				// menuMoveSpeed is Menu.moveDelay, consoleScrollDir is -1 for text scrolling up and 1 for down
 				menuMoveSpeed:4,
 				consoleScrollDir: -1,
+				// a seed the player has typed in, 0 for a random one
 				randomSeed:0,
 				dogmaticMode:false,
 				multiplayer:false,
 				livesAvailable:3,
+				// menu paths for the hot keys: each branch is a step into the menu, by option number and name
 				hotKeyMaps:[
 					<hotKey>
 					  <branch selection="0" name="actions" context="null"/>
@@ -283,6 +312,7 @@ package {
 					weapons:[],
 					armour:[]
 				},
+				// lasting outcomes: characters lost to the balrog's face, and whether the game has been completed
 				playerConsumed:false,
 				minionConsumed:false,
 				ascended:false,
@@ -290,6 +320,7 @@ package {
 				savedRuneNames:[]
 			};
 			
+			// what lies in each outside area, indexed by Map.OVERWORLD and Map.UNDERWORLD
 			settings.areaContent = [];
 			for(var level:int = 0; level < Content.TOTAL_AREAS; level++){
 				settings.areaContent.push({
@@ -298,6 +329,7 @@ package {
 					portals:[]
 				});
 			}
+			// one special item, waiting in a chest in the overworld
 			var specialItemChest:XML = <chest />;
 			settings.specialItemChest = specialItemChest;
 			specialItemChest.appendChild(Content.SPECIAL_ITEMS[game.random.rangeInt(Content.SPECIAL_ITEMS.length)]);
@@ -306,7 +338,8 @@ package {
 			}
 		}
 		
-		/* Push settings data to the shared object */
+		/* Captures the running game's options into the settings object. It does not write to disk, call push()
+		 * for that. Uses the menus, the console and the renderer, so they must exist */
 		public static function saveSettings():void{
 			settings.customKeys = Key.custom.slice();
 			settings.padBindings = Gamepad.saveBindings();
@@ -330,6 +363,7 @@ package {
 			};
 			
 			// save the hotkeymaps
+			// one entry per hot key slot, null for an empty one
 			for(i = 0; i < game.gameMenu.hotKeyMaps.length; i++){
 				if(game.gameMenu.hotKeyMaps[i]) settings.hotKeyMaps.push(game.gameMenu.hotKeyMaps[i].toXML());
 				else settings.hotKeyMaps.push(null);
@@ -367,6 +401,8 @@ package {
 			loadSettingsCallback = callback;
 			FileManager.load(loadSettingsFileComplete, null, [FileManager.DAT_FILTER]);
 		}
+		/* The file has been read into FileManager.data. Values already copied out of settings (keys, sound)
+		 * are not refreshed, the menu asks for a restart */
 		private static function loadSettingsFileComplete():void{
 			settingsBytes = FileManager.data;
 			overwrite(settings, settingsBytes.readObject());

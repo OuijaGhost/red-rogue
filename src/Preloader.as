@@ -11,12 +11,19 @@
 	[SWF(width = "640", height = "480", frameRate="30", backgroundColor = "#000000")]
 	
 	/**
-	 * ...
+	 * The document class: the first thing the player runs. Shows a loading bar while the rest of the swf
+	 * arrives, then creates the Game.
+	 *
+	 * build.sh compiles this into frame 1 and Game into frame 2 (-frame=start,Game). Game must only be
+	 * reached by name (getDefinitionByName), a direct reference would pull it and all of its assets into
+	 * frame 1 and nothing would show until everything had loaded.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class Preloader extends MovieClip {
 		
 		public var bar:ProgressBar;
+		// whether the Game should open with "click to play": true until the stage reports it has focus
 		public var focusPrompt:Boolean;
 		private var framesWaited:int;
 		
@@ -25,6 +32,7 @@
 			else addEventListener(Event.ADDED_TO_STAGE, init);
 		}
 		
+		/* Runs once there is a stage to draw on */
 		private function init(e:Event = null):void{
 			removeEventListener(Event.ADDED_TO_STAGE, init);
 			addEventListener(Event.ENTER_FRAME, checkFrame);
@@ -50,6 +58,7 @@
 		
 		private function checkFrame(e:Event):void {
 			// a few frames for the window to report its real size before the view is fitted to it
+			// the swf has two frames, reaching the last one means Game has loaded
 			if(currentFrame == totalFrames && ++framesWaited > 3){
 				removeEventListener(Event.ENTER_FRAME, checkFrame);
 				startup();
@@ -61,6 +70,7 @@
 			removeChild(bar);
 			stop();
 			loaderInfo.removeEventListener(ProgressEvent.PROGRESS, progress);
+			// fitView() has to come before the constructor, which lays things out using Game.WIDTH
 			var mainClass:Class = getDefinitionByName("Game") as Class;
 			mainClass["fitView"](stage);
 			mainClass["hidePlayerMenu"](stage);

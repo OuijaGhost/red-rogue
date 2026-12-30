@@ -18,38 +18,47 @@
 	
 	/**
 	 * A wall that Characters can attack - either resulting in the wall being destroyed or other effects
-	 * 
+	 *
+	 * It is a Character so that all of the fighting code works on it. name decides what it is:
+	 *
+	 * - SECRET_WALL: hides a secret area, breaks when attacked. Invisible until found
+	 * - HEAL, GRIND: every hit gives health or xp, never breaks. Made with runes, see Missile.alchemy()
+	 * - DEATH: not a wall but the character Death in the underworld. He stands still, except during the end
+	 *   game event in main()
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class Stone extends Character{
 		
-		public var side:int;
-		public var revealed:Boolean;
+		public var side:int; // side of the map the secret is on, LEFT or RIGHT
+		public var revealed:Boolean; // the player knows about it
 		
 		private var minimapFeature:MinimapFX;
-		private var hits:int;
-		private var endGameEventData:Object;
+		private var hits:int; // times that Death was attacked
+		private var endGameEventData:Object; // working variables of main(), null outside of the event
 		
 		// names
 		public static const SECRET_WALL:int = 0;
 		public static const HEAL:int = 1;
 		public static const GRIND:int = 2;
 		public static const DEATH:int = 3;
-		public static const LIGHT:int = 4;
+		public static const LIGHT:int = 4; // not used
 		
-		public static const SECRET_XP_REWARD:Number = 1 / 30;
-		public static const GRIND_XP_RATE:Number = 0.5;
-		public static const DEATH_HITS:int = 3;
+		public static const SECRET_XP_REWARD:Number = 1 / 30; // fraction of the xp of a dungeon level
+		public static const GRIND_XP_RATE:Number = 0.5; // xp per hit
+		public static const DEATH_HITS:int = 3; // Death puts up with this many
 		
 		public static const HEAL_STONE_HIT_SOUNDS:Array = ["healStoneHit1", "healStoneHit2", "healStoneHit3", "healStoneHit4"];
 		public static const DEATH_SOUNDS:Array = ["stoneDeath1", "stoneDeath2", "stoneDeath3", "stoneDeath4"];
 		
+		// by name. Only the secret wall loses health
 		public static const NAME_HEALTHS:Array = [
 			5,
 			0,
 			0
 		];
 		
+		/* x and y are the top left of the tile in pixels. The caller has to set mapX, mapY and mapZ */
 		public function Stone(x:Number, y:Number, name:int, side:int = 0) {
 			if(name == HEAL) gfx = new HeartFadeMC();
 			else if(name == GRIND){
@@ -83,8 +92,10 @@
 				gfx.visible = false;
 			} else {
 				revealed = true;
+				// these are created in the middle of play, the others wait in the map for MapTileConverter
 				if(name == HEAL || name == GRIND) game.entities.push(this);
 				else if(name == DEATH){
+					// Death carries his scythe unless somebody took it
 					if(game.content.deathsScythe.location == Item.UNASSIGNED){
 						game.content.deathsScythe.collect(this, false);
 						equip(game.content.deathsScythe);
@@ -93,8 +104,13 @@
 			}
 		}
 		
-		/* This is used by the Death character during an end-game event */
+		/* This is used by the Death character during an end-game event
+		 *
+		 * Two parts. First Death takes Yendor, from the player's inventory when they touch or from the floor.
+		 * Then he walks back to his place and turns the minion into the rogue's husband. callMain is
+		 * only on during the event, setEndGameEvent() starts it */
 		override public function main():void {
+			// the event is about the minion, give up without one
 			// sanity check
 			if(!game.minion){
 				game.endGameEvent = false;
@@ -124,6 +140,7 @@
 						if(collider.leftContact) endGameEventData.charContact = collider.leftContact.userData as Character;
 						if(!endGameEventData.charContact && collider.rightContact) endGameEventData.charContact = collider.rightContact.userData as Character;
 						if(endGameEventData.charContact == game.player){
+							// take it off if someone is wearing it
 							if(endGameEventData.yendor.user) endGameEventData.yendor = endGameEventData.yendor.user.unequip(endGameEventData.yendor);
 							game.gameMenu.inventoryList.removeItem(endGameEventData.yendor);
 							game.soundQueue.add("pickUp");
@@ -151,6 +168,7 @@
 					}
 				}
 			} else if(!endGameEventData.transformedMinion){
+				// back to where he started
 				if(collider.x > endGameEventData.startX){
 					dir = looking = LEFT;
 					move();
@@ -165,10 +183,12 @@
 						if(game.minion.state == Character.WALKING) endGameEventData.count--;
 						move();
 						if(endGameEventData.count == 0){
+							// lifts the minion up in the air, the change happens near the end of it
 							game.minion.quicken();
 						}
 					} else {
 						state = LUNGING;
+						// lightning from the tip of the scythe
 						p.x = mc.x + mc.weapon.x;
 						p.y = mc.y + mc.weapon.y;
 						if(weapon) p.x += weapon.gfx.getBounds(weapon.gfx).right;
@@ -179,6 +199,7 @@
 								game.minion.collider.y + game.minion.collider.height * 0.5
 							);
 						}
+						// the quickening is over, so is the event
 						if(game.minion.state == Character.WALKING){
 							game.endGameEvent = false;
 							state = WALKING;
@@ -202,6 +223,8 @@
 			}
 		}
 		
+		/* Except for Death, a tile with 1 extra pixel on the left and right so that it can be touched from the
+		 * side while the solid map tile is in the same place */
 		override public function createCollider(x:Number, y:Number, properties:int, ignoreProperties:int, state:int = 0, positionByBase:Boolean = true):void {
 			if(name == DEATH){
 				super.createCollider(x, y, Collider.CHARACTER | Collider.SOLID, Collider.CORPSE | Collider.ITEM, Collider.STACK, true);
@@ -212,6 +235,7 @@
 			collider.pushDamping = 0;
 		}
 		
+		/* Being hit is what sets off each kind of stone, only the secret wall takes real damage */
 		override public function applyDamage(n:Number, source:String, knockback:Number = 0, critical:Boolean = false, aggressor:Character = null, defaultSound:Boolean = true):void {
 			var mc:MovieClip = gfx as MovieClip;
 			if(name == SECRET_WALL){
@@ -235,6 +259,7 @@
 				
 			} else if(name == GRIND){
 				game.player.addXP(GRIND_XP_RATE);
+				// next frame of the wheel, back to 1 after the last
 				var frame:int = 1 + (mc.currentFrame  % mc.totalFrames);
 				mc.gotoAndStop(frame);
 				game.soundQueue.addRandom("grindStone", HIT_SOUNDS[Renderer.STONE]);
@@ -244,6 +269,7 @@
 				hits++;
 				if(hits > DEATH_HITS){
 					if(aggressor){
+						// had enough: sends the attacker back to the portal, as if they fell in the water
 						Map.underworldWaterCallback(aggressor);
 					}
 				}
@@ -259,6 +285,7 @@
 			renderer.shake(0, 3);
 			game.soundQueue.addRandom("stoneDeath", DEATH_SOUNDS);
 			game.player.addXP(SECRET_XP_REWARD * Content.getLevelXp(game.map.level));
+			// the wall is also a map tile, clear that and paint the background over it
 			game.world.removeMapPosition(mapX, mapY);
 			game.mapTileManager.removeTile(this, mapX, mapY, mapZ);
 			renderer.blockBitmapData.copyPixels(renderer.backBitmapData, new Rectangle(mapX * SCALE, mapY * SCALE, SCALE, SCALE), new Point(mapX * SCALE, mapY * SCALE));
@@ -313,6 +340,7 @@
 				super.render();
 				return;
 			}
+			// the rest have no animation, so Character.render() is not needed
 			matrix = gfx.transform.matrix;
 			matrix.tx -= renderer.bitmap.x;
 			matrix.ty -= renderer.bitmap.y;

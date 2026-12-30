@@ -6,7 +6,12 @@ package com.robotacid.ui.menu {
 	import flash.system.Capabilities;
 	/**
 	 * A menu for the title screen
-	 * 
+	 *
+	 * Many options and lists are borrowed from the GameMenu, so their state and selection are shared with
+	 * it. The code that reacts to them is not shared: changeSelection() and executeSelection() below
+	 * repeat the relevant branches of GameMenu, and a change to one has to be made in the other.
+	 * There may be no level or player yet when this runs.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class TitleMenu extends Menu {
@@ -26,6 +31,7 @@ package com.robotacid.ui.menu {
 		public function TitleMenu(gameMenu:GameMenu) {
 			super(Game.WIDTH, Game.MIN_HEIGHT);
 			this.gameMenu = gameMenu;
+			// a saved player means there is a game to continue
 			var continuing:Boolean = Boolean(UserData.gameState.player.xml);
 			
 			var trunk:MenuList = new MenuList();
@@ -77,6 +83,7 @@ package com.robotacid.ui.menu {
 			help.text = currentMenuList.options[selection].help;
 		}
 		
+		/* Prepares the shared options for the list about to be entered, see GameMenu.changeSelection() */
 		override public function changeSelection():void{
 			
 			if(currentMenuList.options.length == 0) return;
@@ -87,6 +94,7 @@ package com.robotacid.ui.menu {
 				help.text = option.help;
 			}
 			
+			// onOffOption is shared by every setting: state 0 reads "turn off", 1 reads "turn on"
 			if(option.name == "sfx"){
 				gameMenu.onOffOption.state = SoundManager.sfx ? 0 : 1;
 				renderMenu();
@@ -121,6 +129,7 @@ package com.robotacid.ui.menu {
 			}
 		}
 		
+		/* Carries out the chosen option, see GameMenu.executeSelection() */
 		override public function executeSelection():void {
 			var option:MenuOption = currentMenuList.options[selection];
 			if(currentMenuList == gameMenu.sureList && currentMenuList.selection == GameMenu.YES){
@@ -136,6 +145,8 @@ package com.robotacid.ui.menu {
 					}
 				}
 			} else if(option == gameMenu.onOffOption){
+				// onOffOption is shared, the option chosen in the previous list says which setting is meant.
+				// The state is still what the label promised, so 1 is "turn on".
 				// turning off sfx
 				if(previousMenuList.options[previousMenuList.selection].name == "sfx"){
 					SoundManager.sfx = gameMenu.onOffOption.state == 1;
@@ -252,10 +263,13 @@ package com.robotacid.ui.menu {
 						game.changeMusic();
 					}
 				}
+				// the last line of the list is an inactive label
 				currentMenuList.options[currentMenuList.options.length - 1].name = "playing: " + option.name;
 			}
 		}
 		
+		/* Leaves the title screen. newGame false continues the saved game. The state is set before the reset
+		 * because the reset builds the screen for it */
 		private function launchGame(newGame:Boolean, dogmaticMode:Boolean):void{
 			game.state = Game.GAME;
 			UserData.settings.dogmaticMode = game.dogmaticMode = dogmaticMode;

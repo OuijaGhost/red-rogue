@@ -18,6 +18,12 @@ if [ ! -f "$PLAYERGLOBAL_HOME/32.0/playerglobal.swc" ]; then
 fi
 
 # GameInput (controllers) needs Flash Player 11.8 or later, so build against the last player API
+#
+# -frame=start,Game puts the game's classes in the second frame, so the small Preloader in the first
+# can show a progress bar while the rest loads. Game is therefore never named in Preloader's code.
+# -omit-trace-statements drops every trace() call; FileManager looks the function up by name to keep
+# the one it needs. No debug information goes in, so two builds of the same code differ only in the
+# date stored in the file.
 java -jar "$FLEX_HOME/lib/mxmlc.jar" \
   +flexlib="$FLEX_HOME/frameworks" \
   -target-player=32.0 -swf-version=32 \

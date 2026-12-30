@@ -4,6 +4,9 @@ package com.robotacid.geom {
 	 * I've got this here because I tend to forget this handy piece of code
 	 * and sometimes I like to inline this check rather than waste time on a method call
 	 *
+	 * Returns the area shared by a and b. Only valid when they do overlap: for two that don't, it returns
+	 * a rectangle the size of the gap instead of an empty one. Not used by the game.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	

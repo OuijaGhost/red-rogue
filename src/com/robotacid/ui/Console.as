@@ -10,29 +10,37 @@
 	
 	/**
 	 * Used to print out events that occur in the game, it simulates the look of a TextBox.
-	 * 
+	 *
 	 * Scrolls new lines of text in by buffering them to images and then scrolling them in
 	 * and shifting the image of the old messages out
-	 * 
+	 *
+	 * Made by Game.init() and shown along the bottom of the view, LINES lines of text high. It
+	 * animates itself on ENTER_FRAME, so it keeps moving in menus and dialogs. Everything printed is
+	 * also kept as text in "log" until the game is reset.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class Console extends Bitmap{
 		
+		// 1: text moves down and the newest line is on top, -1: text moves up and the newest is at the bottom
 		public var targetScrollDir:int;
-		public var log:String;
-		public var logLines:int;
+		public var log:String; // everything printed since the last reset, each line ending in \n
+		public var logLines:int; // number of lines in log
 		
+		// lines waiting to scroll in, as a queue: new lines go in at the front, the last one is shown next.
+		// lineWidthBuffer holds the x position for the cursor after each of those lines
 		private var lineBuffer:Vector.<BitmapData>;
 		private var lineWidthBuffer:Vector.<Number>;
-		private var border:BitmapData;
-		private var textBox:TextBox;
+		private var border:BitmapData; // a frame with a clear middle, drawn again after every scroll
+		private var textBox:TextBox; // never displayed, turns a line of text into an image
+		// the blinking cursor after the newest line
 		private var insertionPoint:BlitClip;
 		private var insertionPointPos:Point;
 		private var insertionPointRect:Rectangle;
-		private var scrollPoint:Point;
+		private var scrollPoint:Point; // where the line that is scrolling in is drawn
 		private var point:Point;
 		private var scrollSpeed:Number;
-		private var scrollDir:int;
+		private var scrollDir:int; // direction in use, follows targetScrollDir once nothing is scrolling
 		private var scrolling:Boolean;
 		private var insertionPointFrame:int;
 		
@@ -40,8 +48,9 @@
 		public static const HEIGHT:Number = 35
 		public static const BACKGROUND_COL:uint = 0xFF111111;
 		public static const BORDER_COL:uint = 0xFF999999;
-		public static const SCROLL_SPEED_MAX:Number = 4;
+		public static const SCROLL_SPEED_MAX:Number = 4; // pixels per frame
 		public static const LINE_SPACING:Number = 11;
+		// resting y position of the bottom line, used when text scrolls upwards
 		public static const SCROLL_UP_STOP_Y:Number = HEIGHT - (LINE_SPACING + 2);
 		
 		public function Console() {
@@ -74,7 +83,8 @@
 			addEventListener(Event.ENTER_FRAME, main, false, 0, true);
 		}
 		
-		/* Makes the console as wide as the view, keeping the text it shows */
+		/* Makes the console as wide as the view, keeping the text it shows. Called by Game when the window
+		 * changes shape */
 		public function fitView():void{
 			var w:int = Game.WIDTH;
 			if(bitmapData.width == w) return;
@@ -95,7 +105,11 @@
 			if(str) textBox.text = str;
 		}
 
+		/* Runs every frame. Scrolls the oldest waiting line in, then starts on the next one, and animates
+		 * the cursor when there is nothing left to scroll */
 		public function main(e:Event = null):void{
+			// scrollPoint is moved away from its resting position by print(), each frame here brings it
+			// closer until the line is fully in view
 			if(scrollDir == 1){
 				if(scrollPoint.y < 0){
 					scrollSpeed = SCROLL_SPEED_MAX;
@@ -103,6 +117,7 @@
 					bitmapData.scroll(0, scrollSpeed);
 					scrollPoint.y += scrollSpeed;
 					bitmapData.copyPixels(lineBuffer[lineBuffer.length - 1], textBox.bitmapData.rect, scrollPoint);
+					// scrolling moved the border along with the text
 					bitmapData.copyPixels(border, border.rect, point, null, null, true);
 					
 					if(scrollPoint.y == 0){
@@ -158,7 +173,8 @@
 			}
 		}
 		
-		/* Adds a new image of a line of text to the buffer */
+		/* Adds a new image of a line of text to the buffer. A string with line breaks in it is printed as
+		 * several lines. On a web page that allows it, the page's printToLog() is called with the line */
 		public function print(str:String):void{
 			// catch multiple lines here, split and recurse
 			str = str.toUpperCase();
@@ -170,11 +186,13 @@
 			textBox.text = str;
 			lineBuffer.unshift(textBox.bitmapData.clone());
 			lineWidthBuffer.unshift(textBox.lineWidths[0] + textBox.tracking + 2);
+			// at rest: move the scroll position out by a line so main() starts to scroll
 			if(scrollDir == 1){
 				if(scrollPoint.y == 0) scrollPoint.y = -LINE_SPACING * scrollDir;
 			} else if(scrollDir == -1){
 				if(scrollPoint.y == SCROLL_UP_STOP_Y) scrollPoint.y = SCROLL_UP_STOP_Y + LINE_SPACING;
 			}
+			// rub out the cursor before it is scrolled away with the text
 			if(!scrolling){
 				insertionPointRect.x = insertionPoint.x;
 				insertionPointRect.y = insertionPoint.y;
@@ -190,7 +208,8 @@
 			logLines++;
 		}
 		
-		/* Return the last "lines" number of prints to the log */
+		/* Return the last "lines" number of prints to the log, in the order the console shows them: newest
+		 * first when text scrolls down, newest last when it scrolls up */
 		public function getLog(lines:int):String{
 			if(log.length == 0) return "";
 			var list:Array = [];
@@ -206,7 +225,7 @@
 			return list.join("\n");
 		}
 		
-		/* Changes the scrolling behaviour of the console */
+		/* Changes the scrolling behaviour of the console. Takes effect when the current scroll is finished */
 		public function toggleScrollDir():void{
 			if(targetScrollDir == -1) targetScrollDir = 1;
 			else targetScrollDir = -1;

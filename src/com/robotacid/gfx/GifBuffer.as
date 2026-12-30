@@ -7,7 +7,10 @@ package com.robotacid.gfx {
 	import org.bytearray.gif.encoder.GIFEncoder;
 	/**
 	 * Records an animated gif
-	 * 
+	 *
+	 * While active, Renderer.main() calls record() each frame and only the last "duration" frames are kept.
+	 * It is turned on from the menu, and save() then writes out the moments before.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class GifBuffer {
@@ -15,9 +18,11 @@ package com.robotacid.gfx {
 		public var game:Game;
 		
 		public var active:Boolean;
+		// size of the gif in pixels. It is drawn at twice the size, so it shows half of this of the level
 		public var width:int;
 		public var height:int;
 		public var frames:Vector.<BitmapData>;
+		// in frames
 		public var duration:int;
 		public var target:DisplayObject;
 		
@@ -44,6 +49,7 @@ package com.robotacid.gfx {
 			frames.length = 0;
 		}
 		
+		/* Keeps a picture of the target. x and y are the top left corner of it, in the target's coordinates */
 		public function record(x:int, y:int):void{
 			bitmapData = new BitmapData(width, height, true, 0xFF000000);
 			matrix.identity();
@@ -56,8 +62,10 @@ package com.robotacid.gfx {
 			}
 		}
 		
+		/* Encodes the frames and saves them as anim.gif. Slow, the game stands still until it is done */
 		public function save():void{
 			var encoder:GIFEncoder = new GIFEncoder();
+			// 0 repeats forever, the delay is milliseconds a frame
 			encoder.setRepeat(0);
 			encoder.setDelay(35);
 			encoder.start();

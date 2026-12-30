@@ -3,6 +3,11 @@
 	/**
 	* Trigonometry constants for 360 degrees
 	*
+	* cos and sin have 360 entries, the index is the angle in whole degrees from 0 to 359. There is no
+	* wrap around, the caller has to keep the index in range. With y pointing down the screen, 90 is down.
+	*
+	* At present only used by code that is commented out in Renderer.
+	*
 	* @author Aaron Steed, robotacid.com
 	*/
 	public class Trig{

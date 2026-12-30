@@ -6,9 +6,13 @@ package com.robotacid.ui.menu {
 	import com.robotacid.ui.Dialog;
 	/**
 	 * Lists and manages the quests the player is currently persuing.
-	 * 
-	 * There are two types of quest: COLLECT and KILL
-	 * 
+	 *
+	 * There are two types of quest that can be issued: COLLECT and KILL. The types MACGUFFIN and ASCEND
+	 * also appear here: completing MACGUFFIN adds ASCEND.
+	 *
+	 * It belongs to LoreMenuList. The game reports what happens with questCheck(). Quests are saved in
+	 * UserData.gameState.quests.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class QuestMenuList extends MenuList {
@@ -21,6 +25,8 @@ package com.robotacid.ui.menu {
 			this.menu = menu;
 		}
 		
+		/* Issues a random quest on the current level and announces it. commissioner is "@" for the minion or
+		 * "rng" for an altar. COLLECT drops the gems on the map, which also count towards completing the level */
 		public function createQuest(commissioner:String = "@"):void{
 			var i:int, subject:Character, targets:Vector.<Character>, option:QuestMenuOption;
 			var type:int = game.random.coinFlip() ? QuestMenuOption.COLLECT : QuestMenuOption.KILL;
@@ -43,6 +49,7 @@ package com.robotacid.ui.menu {
 											!character.questVictim &&
 											character.brain &&
 											character.brain.allegiance != Brain.PLAYER &&
+											// -1 marks a character without an id to recognise it by later
 											character.characterNum != -1
 										) targets.push(character);
 									}
@@ -99,7 +106,10 @@ package com.robotacid.ui.menu {
 			}
 		}
 		
-		/* Queries the list of quests and tries to find a match for the conditions submitted */
+		/* Queries the list of quests and tries to find a match for the conditions submitted
+		 *
+		 * Call this once for each gem collected, for a quest victim's death (as subject), or when the amulet is
+		 * picked up. One call satisfies one quest at most */
 		public function questCheck(type:int, subject:Character = null):void{
 			var i:int = options.length, option:QuestMenuOption;
 			while(i--){
@@ -107,6 +117,7 @@ package com.robotacid.ui.menu {
 				if(option.type == type){
 					if(type == QuestMenuOption.COLLECT){
 						option.collect();
+						// things left to do on this level, gems included
 						if(--game.map.completionCount == 0) game.levelComplete();
 						if(option.num == 0){
 							options.splice(i, 1);
@@ -126,6 +137,7 @@ package com.robotacid.ui.menu {
 					}
 				}
 			}
+			// redraws the names and the quest previews
 			menu.update();
 		}
 		
@@ -175,10 +187,12 @@ package com.robotacid.ui.menu {
 			menu.update();
 		}
 		
+		/* Drops all quests without completing them */
 		public function reset():void{
 			options.length = 0;
 		}
 		
+		/* Replaces all quests with those in an array of XML from saveToArray() */
 		public function loadFromArray(list:Array):void{
 			reset();
 			for(var i:int = 0; i < list.length; i++){

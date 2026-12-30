@@ -1,21 +1,25 @@
 package com.robotacid.ui.menu {
 	/**
 	 * An option that allows a user to enter data
-	 * 
+	 *
+	 * This is a MenuList with one option, whose name shows what has been typed. Menu calls begin() when
+	 * the list is stepped into, passes key presses on from main(), and steps back when done is set.
+	 * Entry only ends at Enter or the character limit, directions are not read in the meantime.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class MenuInputList extends MenuList{
 		
-		public var option:MenuOption;
-		public var charsAllowed:RegExp;
+		public var option:MenuOption; // the only option
+		public var charsAllowed:RegExp; // tested against each key's name from Key.keyString()
 		public var charLimit:int;
-		public var newLineFinish:Boolean;
-		public var inputCallback:Function;
-		public var promptName:String;
+		public var newLineFinish:Boolean; // Enter finishes the entry
+		public var inputCallback:Function; // called with this list as its argument, read input from it
+		public var promptName:String; // shown until something is typed
 		public var input:String;
 		public var done:Boolean;
 		
-		private var firstInput:Boolean;
+		private var firstInput:Boolean; // not used
 		
 		public function MenuInputList(name:String, charsAllowed:RegExp, charLimit:int, inputCallback:Function, newLineFinish:Boolean = true) {
 			option = new MenuOption(name);
@@ -30,12 +34,14 @@ package com.robotacid.ui.menu {
 			firstInput = false;
 		}
 		
+		/* Clears the last entry and shows the prompt */
 		public function begin():void{
 			option.name = promptName;
 			input = "";
 			done = false;
 		}
 		
+		/* Adds an allowed character, others are ignored. Finishes by itself at charLimit */
 		public function addChar(char:String):void{
 			if(char.search(charsAllowed) > -1){
 				input += char;
@@ -46,6 +52,7 @@ package com.robotacid.ui.menu {
 			}
 		}
 		
+		/* Rubs out the last character */
 		public function removeChar():void{
 			if(input.length){
 				input = input.substr(0, input.length - 1);
@@ -53,6 +60,7 @@ package com.robotacid.ui.menu {
 			}
 		}
 		
+		/* Hands over the input, which may be empty. The callback is expected to set option.name */
 		public function finish():void{
 			inputCallback(this);
 			done = true;

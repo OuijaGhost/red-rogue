@@ -13,25 +13,35 @@
 	/**
 	 * Controls the view of the canvas
 	 *
+	 * Renderer makes one in createRenderLayers(). Each frame it is given a target and main() slides the
+	 * canvas part of the way there. Positions kept here are positions of the canvas, so they are the
+	 * negative of where the view is in the level: canvas.x = -100 shows the level from x = 100.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class CanvasCamera {
 		
 		public var renderer:Renderer;
 		public var canvas:Sprite;
+		// the exact position, canvas.x and y are this in whole pixels with any shake added
 		public var canvasX:Number, canvasY:Number;
 		public var lastCanvasX:Number, lastCanvasY:Number;
+		// the part of the level that may be shown, in pixels. Leaves out undiscovered secret rooms at the sides
 		public var mapRect:Rectangle;
 		public var targetPos:Point;
 		public var vx:Number, vy:Number;
+		// frames left before delayedTargetPos becomes the target
 		public var count:int;
 		public var delayedTargetPos:Point;
+		// the fraction of the distance covered in a frame
 		public var interpolation:Number;
 		
+		// the size of the view less the console, kept up to date by Game.resizeView()
 		public var viewWidth:Number;
 public var viewHeight:Number;
 		
 		public static const DEFAULT_INTERPOLATION:Number = 0.2;
+		// pixels the view may go past the edge of the level, so the interface does not cover what is there
 		public static const INTERFACE_BORDER_TOP:Number = 30;
 		public static const INTERFACE_BORDER_BOTTOM:Number = 20;
 		public static var INTERFACE_BORDER_SIDES:Number = 0;
@@ -55,6 +65,7 @@ public var viewHeight:Number;
 		/* This sets where the screen will focus on - the coords are a point on the canvas you want centered on the map */
 		public function setTarget(x:Number, y:Number):void{
 			
+			// center on the point, then hold the view inside the level
 			targetPos.x = int( -x + viewWidth * 0.5);
 			if(targetPos.x > -(mapRect.x - INTERFACE_BORDER_SIDES)) targetPos.x = -(mapRect.x - INTERFACE_BORDER_SIDES);
 			else if(targetPos.x < viewWidth - (mapRect.x + mapRect.width + INTERFACE_BORDER_SIDES)) targetPos.x = viewWidth - (mapRect.x + mapRect.width + INTERFACE_BORDER_SIDES);
@@ -85,6 +96,7 @@ public var viewHeight:Number;
 			return new Point( -targetPos.x + viewWidth * 0.5, -targetPos.y + viewHeight * 0.5);
 		}
 		
+		/* Called by Renderer.main(), only while the level is running */
 		public function main():void {
 			
 			lastCanvasX = canvasX;

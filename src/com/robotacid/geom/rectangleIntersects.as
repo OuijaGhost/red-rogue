@@ -4,6 +4,11 @@ package com.robotacid.geom {
 	 * I've got this here because I tend to forget this handy piece of code
 	 * and sometimes I like to inline this check rather than waste time on a method call
 	 *
+	 * Do a and b overlap? Sharing an edge does not count.
+	 *
+	 * Not used by the game. The function has the name of the one in rectangleIntersection.as, it would need to
+	 * be named after this file to be usable.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	

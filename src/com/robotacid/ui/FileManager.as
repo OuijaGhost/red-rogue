@@ -10,13 +10,24 @@ package com.robotacid.ui {
 	/**
 	 * Provides a wrapper for FileReference functionality
 	 *
+	 * Where save() puts a file depends on what runs the game:
+	 *
+	 * Adobe AIR (Windows, Android...): written straight to a "Red Rogue" folder, see writeNative().
+	 * Ruffle started by a launcher (launch/redrogue.sh or .cmd): written as lines of text to the
+	 *   player's output, which the launcher turns back into files, see send().
+	 * Flash Player, or a browser: FileReference opens a file window. Flash Player only allows that
+	 *   inside a key or mouse event, which is why the menus ask through a Dialog first.
+	 *
+	 * load() always opens a file window. One FileReference is shared, so do one thing at a time.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class FileManager{
 		
 		private static var fileReference:FileReference = new FileReference();
 		
-		public static var mouseHide:Boolean = false;
+		public static var mouseHide:Boolean = false; // set to true to hide the mouse again after a file window
+		// the name and contents of the last file loaded, null until then
 		public static var name:String;
 		public static var data:ByteArray;
 		
@@ -24,6 +35,7 @@ package com.robotacid.ui {
 		private static var _completionCallback:Function;
 		private static var _errorCallback:Function;
 		
+		// file types to pass to load()
 		public static const XML_FILTER:FileFilter = new FileFilter("XML", "*.xml");
 		public static const PNG_FILTER:FileFilter = new FileFilter("Images", "*.png;");
 		public static const JSON_FILTER:FileFilter = new FileFilter("JSON", "*.json;");
@@ -32,13 +44,16 @@ package com.robotacid.ui {
 		/* Set by a launcher (-Pfiles=1) that collects files from the player's output and writes them to a
 		 * folder next to the game, so nothing has to be picked in a file window */
 		public static var sendToLauncher:Boolean = false;
-		/* Called with the name of a file that was sent to the launcher */
+		/* Called with the name of a file that was sent to the launcher or written under AIR */
 		public static var sentCallback:Function;
 		
+		// what the launchers look for in the player's output, change it here and in launch/redrogue.* together
 		public static const OUT_MARK:String = "REDROGUE-FILE ";
+		// bytes in a line of output. A multiple of 3, so only the last line can need base64 padding
 		private static const OUT_CHUNK:int = 30000;
 		private static const B64:String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 		
+		// result of the look up in "air", which is done once
 		private static var airChecked:Boolean = false;
 		private static var airFound:Boolean = false;
 		
@@ -71,6 +86,7 @@ package com.robotacid.ui {
 			for(var i:int = 0; i < places.length; i++){
 				try{
 					var FileClass:Class = getDefinitionByName("flash.filesystem.File") as Class;
+					// no types here, as a build for the Flash player does not know these classes
 					var StreamClass:Class = getDefinitionByName("flash.filesystem.FileStream") as Class;
 					var folder:* = FileClass[places[i]].resolvePath("Red Rogue");
 					folder.createDirectory();
@@ -84,7 +100,9 @@ package com.robotacid.ui {
 			return false;
 		}
 		
-		/* Saves a file via FileReference */
+		/* Saves a file: to a folder when there is one (see toFolder), otherwise, or if that fails, via
+		 * FileReference. "data" is a ByteArray or anything that can be written as a string.
+		 * A file that goes to a folder has the date and time added to its name */
 		public static function save(data:*, defaultFileName:String):void{
 			if(toFolder && send(data, defaultFileName)) return;
 fileReference.addEventListener(Event.SELECT, cancelFile);
@@ -93,8 +111,11 @@ fileReference.addEventListener(Event.SELECT, cancelFile);
 		}
 		
 		/* Writes a file out as lines of text for the launcher to pick up: the name, then the contents
-		 * in base64, a piece to a line. Returns false if the player gives no way to write a line */
+		 * in base64, a piece to a line. Returns false if the player gives no way to write a line.
+		 * Under AIR the file is written directly instead, false means that failed */
 		private static function send(data:*, defaultFileName:String):Boolean{
+			// trace() writes a line to the player's output. It is fetched by name because build.sh compiles
+			// with -omit-trace-statements, which leaves out ordinary trace calls
 			var out:Function;
 			if(!air){
 				try{
@@ -118,6 +139,7 @@ fileReference.addEventListener(Event.SELECT, cancelFile);
 			if(air){
 				if(!writeNative(bytes, fileName)) return false;
 			} else {
+				// the launcher appends each line it decodes to the file of that name
 				for(var i:int = 0; i < bytes.length; i += OUT_CHUNK){
 					out(OUT_MARK + fileName + " " + base64(bytes, i, Math.min(OUT_CHUNK, bytes.length - i)));
 				}
@@ -126,10 +148,12 @@ if(Boolean(sentCallback)) sentCallback(fileName);
 			return true;
 		}
 		
+		/* A number as at least two digits */
 		private static function two(n:int):String{
 			return n < 10 ? "0" + n : "" + n;
 		}
 		
+		/* Encodes "length" bytes from "start" as base64, with padding if the length is not a multiple of 3 */
 		private static function base64(bytes:ByteArray, start:int, length:int):String{
 			var parts:Array = [];
 			var end:int = start + length;
@@ -149,7 +173,9 @@ if(Boolean(sentCallback)) sentCallback(fileName);
 		
 		/* Loads a file via FileReference
 		 *
-		 * The result is put into the "data" property of this class */
+		 * The result is put into the "data" property of this class before completionCallBack is called.
+		 * selectionCallback is called when a file has been picked and is about to be read, errorCallback
+		 * when reading fails. None of them is called if the player cancels */
 		public static function load(completionCallBack:Function, selectionCallback:Function = null, fileFilters:Array = null, errorCallback:Function = null):void{
 			data = null;
 			name = null;
@@ -161,7 +187,9 @@ if(Boolean(sentCallback)) sentCallback(fileName);
 			fileReference.browse(fileFilters);
 		}
 		
-		/* FileReference events */
+		/* FileReference events
+		 *
+		 * a file was picked: read it */
 		private static function fileSelected(e:Event):void{
 			// fileReference makes the mouse reappear if hidden
 			if(mouseHide) Mouse.hide();
@@ -177,17 +205,20 @@ if(Boolean(sentCallback)) sentCallback(fileName);
 			fileReference.addEventListener(Event.COMPLETE, loadComplete);
 			fileReference.load();
 		}
+		/* The file window was cancelled, or, for save(), a place was picked */
 		private static function cancelFile(e:Event):void{
 			// fileReference makes the mouse reappear if hidden
 			if(mouseHide) Mouse.hide();
 			fileReference.removeEventListener(Event.SELECT, fileSelected);
 			fileReference.removeEventListener(Event.CANCEL, cancelFile);
 		}
+		/* The file has been read */
 		private static function loadComplete(e:Event):void{
 			fileReference.removeEventListener(Event.COMPLETE, loadComplete);
 			data = fileReference.data;
 			if(Boolean(_completionCallback)) _completionCallback();
 		}
+		/* The file could not be read */
 		private static function ioError(e:IOErrorEvent):void{
 			trace(e.toString());
 			fileReference.removeEventListener(Event.COMPLETE, loadComplete);

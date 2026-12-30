@@ -4,7 +4,12 @@ package com.robotacid.ai {
 	
 	/**
 	 * A special map graph for wall-walking, used by wraiths
-	 * 
+	 *
+	 * Also used by elite banshees and Horrors (see Brain.wallWalker). It is the normal MapGraph with nodes
+	 * added inside of the walls. A wall walker passes through the sides of walls but still stands on their
+	 * tops, so it can leave a wall by walking out of it or falling, but not climb inside of it.
+	 * The movement itself is allowed by FilterCollider.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class WallWalkGraph extends MapGraph {
@@ -13,6 +18,7 @@ package com.robotacid.ai {
 			super(bitmap, exit);
 		}
 		
+		/* Connects the normal nodes, then adds the nodes in the walls and connects those */
 		override public function connectNodes(pixels:Vector.<uint>):void {
 			
 			super.connectNodes(pixels);
@@ -20,6 +26,7 @@ package com.robotacid.ai {
 			// there must be extra nodes in every wall, and where possible cliffs walking out of walls could be
 			var i:int, r:int, c:int, n:int;
 			var node:Node, escapeNode:Node, connection:Node, escapeConnection:Node;
+			// a value that no search uses for openId: searches count up from 0 and untouched nodes have -1
 			const NEW_NODE:int = -2;
 			for(i = width; i < pixels.length - width; i++){
 				if(
@@ -32,6 +39,7 @@ package com.robotacid.ai {
 				){
 					r = i / width;
 					c = i % width;
+					// the edge of the map stays solid for everyone
 					if(c == 0 || c == width - 1) continue;
 					
 					node = new Node(c, r);
@@ -67,6 +75,7 @@ package com.robotacid.ai {
 						// connect new nodes rightwards
 						connection = nodes[r][c + 1];
 						escapeConnection = escapeNodes[r][c + 1];
+						// two old nodes were already connected by super.connectNodes()
 						if(connection && (node.openId == NEW_NODE || connection.openId == NEW_NODE)){
 							// check for cliff nodes, they are one way only
 							if(pixels[n + width] != MapBitmap.EMPTY){

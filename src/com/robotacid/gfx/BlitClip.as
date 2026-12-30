@@ -15,12 +15,19 @@
 	* Ideal for particles, but not for complex animated characters or large animations
 	* Expands on BlitSprite by hosting an array of bitmapdatas as frames
 	*
+	* There is no playhead: whoever draws it passes the frame, counted from 0 (MovieClips count from 1).
+	* FX does this for effects that play by themselves.
+	*
 	* @author Aaron Steed, robotacid.com
 	*/
 	public class BlitClip extends BlitSprite{
 		
 		public var frames:Vector.<BitmapData>;
 		
+		/* Takes a picture of each frame of mc. All frames are the size of the first. Without mc the caller has
+		 * to fill in the fields, see clone().
+		 *
+		 * Note: colorTransform is used on every frame but the first */
 		public function BlitClip(mc:MovieClip = null, colorTransform:ColorTransform = null) {
 			frames = new Vector.<BitmapData>();
 			if(mc){
@@ -80,6 +87,8 @@
 		 * should appear on and render to as many as required to compensate for tiling
 		 *
 		 * Assumes that bitmaps is a 2d array of tiled bitmapdatas
+		 *
+		 * Note: this draws the first frame whichever frame is given
 		 */
 		override public function multiRender(bitmaps:Vector.<Vector.<Bitmap>>, scale:int = 2880, frame:int = 0):void {
 			super.multiRender(bitmaps, scale, frame);
@@ -94,7 +103,7 @@
 				}
 			}
 		}
-		/* Applies a filter to a range of frames */
+		/* Applies a filter to a range of frames, start and finish included */
 		override public function applyFilter(filter:BitmapFilter, start:int = 0, finish:int = int.MAX_VALUE):void {
 			p = new Point();
 			if(finish > totalFrames) finish = totalFrames - 1;

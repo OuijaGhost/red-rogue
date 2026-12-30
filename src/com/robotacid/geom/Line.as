@@ -5,6 +5,9 @@
 	/**
 	* Line class for vector math and calculation of positions and directions
 	*
+	* All properties below a and b are worked out by updateLine(). The static methods take Lines or any
+	* object with the same property names. Not used by the game.
+	*
 	* @author Aaron Steed, robotacid.com
 	*/
 	public class Line {
@@ -23,6 +26,7 @@
 		public var ly:Number;// 	y value of left hand unit vector
 		public var theta:Number;// 	rotation - updated by calling atan2 or rotate methods
 		
+		/* Keeps the Points that are passed in, not copies of them */
 		public function Line(a:Point, b:Point){
 			this.a = a;
 			this.b = b;
@@ -84,7 +88,8 @@
 			gfx.moveTo(a.x, a.y);
 			gfx.lineTo(b.x, b.y);
 		}
-		/* draw this line with dashes */
+		/* draw this line with dashes
+		 * step is the length of a dash and of a gap, offset shifts the pattern along the line, both in pixels */
 		public function drawDashed(gfx:Graphics, step:Number, offset:Number = 0):void{
 			var n:Number;
 			if(offset > step * 2) offset = offset % (step * 2);

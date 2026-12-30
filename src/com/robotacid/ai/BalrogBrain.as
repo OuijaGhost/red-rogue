@@ -7,7 +7,12 @@ package com.robotacid.ai {
 	
 	/**
 	 * Lures the player and minion deeper into the dungeon
-	 * 
+	 *
+	 * The Balrog runs for the stairs down (ESCAPE), stops when it has a lead (PAUSE), and runs again when
+	 * the player's side is close. At the stairs it waits (TAUNT) and leaves the level when approached or shot
+	 * at. It fights only for a short time after being touched. ATTACK and FLEE work much like in Brain, but
+	 * end up back in ESCAPE. When the player is dead it behaves as an ordinary monster.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class BalrogBrain extends Brain {
@@ -20,11 +25,13 @@ package com.robotacid.ai {
 		public static const ESCAPE:int = 4;
 		public static const TAUNT:int = 5;
 		
+		// pixels: no stopping while an enemy is within the first, start running again when within the second
 		public static const ESCAPE_PAUSE_EDGE:Number = Game.SCALE * 4.5;
 		public static const ESCAPE_MOVE_EDGE:Number = Game.SCALE * 2;
 		public static const ESCAPE_PAUSE_EDGE_SQ:Number = ESCAPE_PAUSE_EDGE * ESCAPE_PAUSE_EDGE;
 		public static const ESCAPE_MOVE_EDGE_SQ:Number = ESCAPE_MOVE_EDGE * ESCAPE_MOVE_EDGE;
 		
+		// names of sounds
 		public static const LAUGHTER:Array = ["BalrogLaugh1", "BalrogLaugh2", "BalrogLaugh3", "BalrogLaugh4", "BalrogLaugh5"]
 		
 		public function BalrogBrain(char:Character) {
@@ -32,6 +39,7 @@ package com.robotacid.ai {
 			state = PAUSE;
 		}
 		
+		/* Called by Balrog.main() each frame while it is able to act */
 		override public function main():void {
 			// if the player is dead, operate as a standard brain
 			if(!game.player.active){
@@ -50,6 +58,7 @@ package com.robotacid.ai {
 				(prevCenter > char.tileCenter && charPos.x < char.tileCenter)
 			);
 			
+			// squared distance in pixels to scheduleTarget, infinite when there is none or when confused
 			var distSq:Number = Number.POSITIVE_INFINITY;
 			
 			// only random targets whilst confused
@@ -74,6 +83,7 @@ package com.robotacid.ai {
 					var targetX:Number = scheduleTarget.collider.x + scheduleTarget.collider.width * 0.5;
 					var targetY:Number = scheduleTarget.collider.y + scheduleTarget.collider.height * 0.5;
 					
+					// only one enemy is measured per frame, so reactions can be a frame late for each extra enemy
 					var vx:Number = targetX - charPos.x;
 					var vy:Number = targetY - charPos.y;
 					distSq = vx * vx + vy * vy;
@@ -91,6 +101,7 @@ package com.robotacid.ai {
 					
 					// exit when any schedule target is too near or a missile weapon is directed at us
 					if(scheduleTarget && (distSq < ESCAPE_MOVE_EDGE_SQ || missileDanger())){
+						// a request to leave: Balrog.main() acts on it if the number is that of the current frame
 						(char as Balrog).exitLevelCount = game.frameCount;
 					}
 					
@@ -111,6 +122,7 @@ package com.robotacid.ai {
 							return;
 						}
 						
+						// the count only runs out once there is some distance
 						if(distSq < ESCAPE_PAUSE_EDGE_SQ) count = 1 + game.random.range(delay);
 						if(count-- <= 0){
 							state = PAUSE;
@@ -118,6 +130,7 @@ package com.robotacid.ai {
 						} else {
 							gotoExit();
 						}
+					// nobody left to run from
 					} else {
 						state = TAUNT;
 						char.actions = char.dir = 0;
@@ -211,13 +224,15 @@ package com.robotacid.ai {
 			prevCenter = charPos.x;
 		}
 		
-		/* Called when a character engages a target */
+		/* Called when a character engages a target
+		 * Brain does not use count in its ATTACK state, here it limits the length of the fight */
 		override public function attack(target:Character):void{
 			super.attack(target);
 			// the balrog will engage for a short duration only
 			if(game.player.active) count = delay + game.random.range(delay);
 		}
 		
+		/* As in Brain, but goes back to escaping while the player lives */
 		override public function clear():void{
 			target = null;
 			patrolState = INIT;
@@ -230,7 +245,10 @@ package com.robotacid.ai {
 			}
 		}
 		
-		/* Navigate towards the level's stairs down */
+		/* Navigate towards the level's stairs down
+		 *
+		 * The steering is a copy of the one in Brain.chase(). The route is not searched for: every node of the
+		 * escape graph already points to the next node on the way to the stairs */
 		public function gotoExit():void{
 			char.actions = 0;
 			
@@ -314,6 +332,7 @@ package com.robotacid.ai {
 				
 			}
 			
+			// note: moving straight up or down sets looking to 0 here, Brain.chase() keeps the old facing
 			if(char.actions) char.looking = char.actions & (LEFT | RIGHT);
 			char.dir = char.actions & (LEFT | RIGHT | UP | DOWN);
 		}

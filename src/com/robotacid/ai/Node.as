@@ -5,20 +5,29 @@ package com.robotacid.ai {
 	 *
 	 * Contains methods and properties used for A* pathfinding
 	 *
+	 * x and y are a map tile. The search values below belong to the last search that touched the node, they
+	 * are not cleared between searches. closedId and openId say which search that was (see MapGraph).
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class Node extends Pixel{
 		
+		// A* costs in tiles: g is the distance walked from the start, h the estimate of the distance to the
+		// target, and f the total of both. Lowest f is searched first
 		public var f:int;
 		public var h:int;
 		public var g:int;
+		// the node this one was reached from
 		public var parent:Node;
 		
+		// cost when running away (g - h), lowest is searched first
 		public var w:int;
 		
+		// equal to the searchId of the MapGraph when this node is finished with, or waiting to be searched
 		public var closedId:int;
 		public var openId:int;
 		
+		// nodes that can be reached from here, one way. A two way route needs a connection in both nodes
 		public var connections:Vector.<Node>;
 		
 		public function Node(x:int, y:int) {

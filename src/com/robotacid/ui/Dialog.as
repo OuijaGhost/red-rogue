@@ -11,19 +11,27 @@ package com.robotacid.ui {
 	import flash.ui.Keyboard;
 	/**
 	 * A pop up dialog
-	 * 
+	 *
+	 * Shows itself when it is made: Game.dialog = new Dialog(...). Check that Game.dialog is null first.
+	 * While it is open the game is in the DIALOG state and Key.lockOut keeps keys from everything else,
+	 * so the dialog listens to the stage itself.
+	 *
+	 * The callbacks run inside the key or mouse event that closed the dialog. Flash Player requires that
+	 * for opening a file window, going fullscreen or using the clipboard, so some menu options open a
+	 * dialog only for that reason.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class Dialog extends Sprite{
 		
-		private var active:Boolean;
+		private var active:Boolean; // false once answered, while it fades out
 		private var okayCallback:Function;
 		private var cancelCallback:Function;
 		private var okayTextBox:TextBox;
 		private var cancelTextBox:TextBox;
 		private var okayButton:Sprite;
 		private var cancelButton:Sprite;
-		private var previousGameState:int;
+		private var previousGameState:int; // Game.state to go back to
 		
 		public static var game:Game;
 		
@@ -31,6 +39,9 @@ package com.robotacid.ui {
 		public static const ROLL_OUT_COL:uint = 0xFF000000;
 		public static const ROLL_OVER_COL:uint = 0xFF555555;
 		
+		/* With no cancelCallback there is only an okay button, answered with the menu key. With one there are
+		 * two buttons, answered with right (accept) and left (cancel). Pass emptyCallback to have a cancel
+		 * button that does nothing. The dialog is placed by its middle, as Game moves it with the view */
 		public function Dialog(titleStr:String, text:String, okayCallback:Function = null, cancelCallback:Function = null) {
 			this.okayCallback = okayCallback;
 			this.cancelCallback = cancelCallback;
@@ -110,6 +121,7 @@ package com.robotacid.ui {
 			game.state = Game.DIALOG;
 		}
 		
+		/* Fades in, or out and then removes itself */
 		private function onEnterFrame(e:Event):void{
 			if(active){
 				if(alpha < 1) alpha += 0.1;
@@ -123,6 +135,7 @@ package com.robotacid.ui {
 			}
 		}
 		
+		/* Answers a click on the okay button, and every key press while the dialog is open */
 		private function okay(e:Event):void{
 			if(!active) return;
 			if(e is KeyboardEvent){
@@ -133,14 +146,17 @@ package com.robotacid.ui {
 					if(!((e as KeyboardEvent).keyCode == Key.custom[Game.RIGHT_KEY] || (e as KeyboardEvent).keyCode == Keyboard.RIGHT)) return;
 				}
 			}
+			// give keys and state back before the callback, which may change the state itself
 			active = false;
 			Key.lockOut = false;
 			game.stage.removeEventListener(KeyboardEvent.KEY_DOWN, okay);
 			game.state = previousGameState;
 			if(Boolean(okayCallback)) okayCallback();
+			// note: after the callback, so inside the callback Game.dialog is still this dialog
 			Game.dialog = null;
 		}
 		
+		/* As okay(), for the cancel button */
 		private function cancel(e:Event):void{
 			if(!active) return;
 			if(e is KeyboardEvent){
@@ -156,6 +172,7 @@ package com.robotacid.ui {
 			Game.dialog = null;
 		}
 		
+		// the buttons light up under the mouse
 		private function okayOver(e:MouseEvent):void{
 			okayTextBox.backgroundCol = ROLL_OVER_COL;
 			okayTextBox.draw();

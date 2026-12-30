@@ -26,9 +26,24 @@
 	 * You'll notice that I'm shifting between XML and normal objects a lot. The logic behind this
 	 * is that if I need to find out what's going on in a level, a quick print out of the XML renders
 	 * an easily readable itinerary. And it takes up less room in the shared object.
-	 * 
+	 *
 	 * (On a recent project I've switched to JSON, but it's a lot of work to switch and
 	 * I think the XML node structure probably suits this game)
+	 *
+	 * Map decides where things can go, this class decides what is there and remembers it. The life of a
+	 * level's content:
+	 * 1. A new game makes the monsters, loot, trap counts and a seed for levels 0 to TOTAL_LEVELS at once, in
+	 *    the constructor. Deeper levels are made when they are first entered.
+	 * 2. Entering a level, Map calls populateLevel(), which turns the XML into entities.
+	 * 3. Leaving it, Game.setLevel() calls recycleLevel(), which turns whatever is left back into XML. The game
+	 *    is saved directly after that, so a save always holds complete XML for every level.
+	 *
+	 * Storage is in two places. The dungeon and the item dungeon are in gameState, which is lost with the character.
+	 * The overworld and underworld are in UserData.settings.areaContent, which is carried over to new games.
+	 * All stored values must be plain types or XML, since they are written to the shared object.
+	 *
+	 * XML node types: <chest> holding <item>s, <item> holding <effect>s, <character> holding <item>s, and
+	 * <portal>. XMLToEntity() reads them, the entities' toXML() methods write them.
 	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
@@ -37,6 +52,8 @@
 		public static var game:Game;
 		public static var renderer:Renderer;
 		
+		// The same object as UserData.gameState. The "ByLevel" arrays in it are indexed by dungeon level, where
+		// entry 0 is only there for the test bed. levelZones is not: its index 0 is level 1
 		public var gameState:Object;
 		
 		// vars that were moved to gameState:
@@ -55,36 +72,50 @@
 		//private var zoneSizes:Array/*int*/;
 		//private var eliteNames:Object;
 		
+		// one object with monsters, chests, portals, secrets, traps, seed, questGems, altars, monsterXp and cleared
 		//public var itemDungeonContent:Object;
 		
+		// xpTable[n] is the total xp at which a character of level n goes up to n + 1
 		public static var xpTable:Array/*Number*/;
 		
+		// Order in which kinds of monster and item turn up in this game. Level n picks from the first n entries, so
+		// about one new kind of each is added per level. Built once for each game, from the zone decks below
 		public static var monsterNameDeck:Array;
 		public static var weaponNameDeck:Array;
 		public static var armourNameDeck:Array;
 		public static var runeNameDeck:Array;
+		// from this level on there are altars, and cursed and blessed items
 		public static var sewersFirstLevel:int;
 		
 		// special items
+		// Death's weapon. location is Item.UNASSIGNED while it is here and not in the level.
+		// yendor is not assigned anywhere: the amulet is made from the balrog's XML
 		public var deathsScythe:Item;
 		public var yendor:Item;
 		
 		public static const TOTAL_LEVELS:int = 20;
 		public static const TOTAL_AREAS:int = 2;
 		
+		// compared with a single roll of 0 to 1: below the first is cursed, above the second blessed (10% each)
 		public static const CURSED_CHANCE:Number = 0.1;
 		public static const BLESSED_CHANCE:Number = 0.9;
+		// xp needed for the first level up, and how many times larger the total gets with each level after it
 		public static const XP_TABLE_SEED:Number = 10;
 		public static const XP_RATE:Number = 2;
+		// all monsters of dungeon level n together are worth this many times getLevelXp(n)
 		public static const MONSTER_XP_BY_LEVEL_RATE:Number = 1.2;
+		// the dungeon level that has the way to the underworld, until a portal is made somewhere else
 		public static const UNDERWORLD_PORTAL_LEVEL:int = 11;
 		
+		// Raw material for the name decks, one row for each zone. The order within a row is shuffled, except that the
+		// very first entry is always the one for level 1
 		public static const MONSTER_ZONE_DECKS:Array = [
 			[Character.KOBOLD, Character.GOBLIN, Character.ORC, Character.TROLL, Character.GNOLL],
 			[Character.DROW, Character.CACTUAR, Character.NYMPH, Character.VAMPIRE, Character.WEREWOLF],
 			[Character.MIMIC, Character.NAGA, Character.GORGON, Character.UMBER_HULK, Character.GOLEM],
 			[Character.BANSHEE, Character.WRAITH, Character.MIND_FLAYER, Character.RAKSHASA]
 		];
+		// what the female polymorph effect can turn a character into
 		public static const FEM_DECK:Array = [
 			Character.PLAYER, Character.NYMPH, Character.VAMPIRE, Character.GORGON, Character.BANSHEE
 		];
@@ -107,6 +138,7 @@
 			[Item.CONFUSION, Item.FEAR, Item.LEECH_RUNE, Item.XP, Item.CHAOS]
 		];
 		
+		// UserData.initSettings() puts one of these in the chest on the overworld
 		public static const SPECIAL_ITEMS:Array = [
 			<item name={Item.GUN_LEECH} type={Item.WEAPON} level={1} location={Item.UNASSIGNED} holyState={Item.NO_CURSE} />,
 			<item name={Item.COG} type={Item.WEAPON} level={1} location={Item.UNASSIGNED} holyState={Item.NO_CURSE}>
@@ -124,6 +156,11 @@
 			</item>
 		];
 		
+		/* Prepares the content of a new game, or takes up that of a loaded one.
+		 *
+		 * Every step is skipped when gameState already has its data, which is how a loaded game is told apart.
+		 * For a new game the draws from Map.random here, in this order, decide everything that a shared seed
+		 * reproduces. UserData.settings (ascended, playerConsumed, area portals) has an influence as well */
 		public function Content() {
 			var obj:Object;
 			var level:int;
@@ -140,6 +177,7 @@
 				}
 			}
 			
+			// xp not yet earned, and whether the level has been completed
 			if(!gameState.monsterXpByLevel){
 				gameState.monsterXpByLevel = [0];
 				gameState.clearedByLevel = [false];
@@ -171,6 +209,7 @@
 				// prune one level from the zones leading to chaos to make zone length vary
 				randomiseArray(pruneChoice, Map.random);
 				zoneLevels[pruneChoice[0]].pop();
+				// chaos is not in levelZones: every level past the end of the list is chaos
 				for(i = 0; i < zoneLevels.length - 1; i++){
 					levelsInZone = zoneLevels[i];
 					for(j = 0; j < levelsInZone.length; j++){
@@ -207,6 +246,7 @@
 				var zoneLevelsMax:int;
 				
 				// each zone's list is randomised and then added to the target levels
+				// a zone puts as many names in the deck as it has levels
 				for(i = 0; i < templates.length; i++){
 					template = templates[i];
 					target = targets[i];
@@ -236,6 +276,7 @@
 			runeNameDeck = gameState.runeNameDeck;
 			
 			// initialise content lists
+			// monsters are numbered so that quests can point at one of them
 			Character.characterNumCount = 1;
 			
 			if(!gameState.chestsByLevel){
@@ -256,13 +297,16 @@
 					gameState.secretsByLevel[level] = 2;
 					gameState.altarsByLevel[level] = level >= sewersFirstLevel ? Map.random.rangeInt(3) : 0;
 					gameState.questGemsByLevel[level] = 0;
+					// The state of the generator becomes the level's seed. Map sets the generator to it before building
 					Map.random.value();
 					gameState.seedsByLevel[level] = Map.random.r;
 				}
 				// getting here infers that the item dungeon no longer exists
+				// (area portals can outlive the game they were made in, and so point at a dungeon that is gone)
 				removeItemDungeonPortals();
 				
 				// insert the existing portal ends from the areaContent
+				// each area portal needs one that leads the other way on the level it goes to
 				var areaPortalXML:XML;
 				var areaContent:Array = UserData.settings.areaContent;
 				var portalList:Array
@@ -278,13 +322,16 @@
 				}
 				
 				// introduce the balrog in the first level of chaos
+				// Its starting level. After that it moves down a level each time it takes the stairs (Balrog.exitLevel)
 				gameState.balrog.mapLevel = gameState.zoneSizes[0] + gameState.zoneSizes[1] + gameState.zoneSizes[2] + 1 + (UserData.settings.ascended ? Map.random.rangeInt(2) : 0);
 				// create the balrog
 				gameState.balrog.xml = createBalrogXML();
+				// nobody is left to play as then. The game only follows the balrog about, from level 1
 				if(UserData.settings.playerConsumed) gameState.balrog.mapLevel = 1;
 				//gameState.balrog.mapLevel = 1;
 			
 				// create the elite monsters
+				// one for each zone before chaos, put near the zone's end
 				var zoneNum:int = 0;
 				if(!gameState.eliteNames){
 					gameState.eliteNames = {};
@@ -310,6 +357,7 @@
 		}
 		
 		// Equations for quantities on levels
+		// (all are capped at the values for TOTAL_LEVELS and use the seeded generator)
 		
 		public function equipmentQuantityPerLevel(level:int):int{
 			if(level <= 0) return 0;
@@ -325,6 +373,7 @@
 			return n == (n >> 0) ? n : (n >> 0) + 1; // inline Math.ceil()
 		}
 		
+		/* From 6 or so on level 1 up to a cap of 34. n is an amount that grows with depth, and 5 to 11 is added */
 		public function monsterQuantityPerLevel(level:int):int{
 			if(level <= 0) return 0;
 			if(level > TOTAL_LEVELS) level = TOTAL_LEVELS;
@@ -334,6 +383,7 @@
 			return 5 + Map.random.range(6) + n;
 		}
 		
+		/* Total with pit traps included */
 		public function trapQuantityPerLevel(level:int):int{
 			if(level > TOTAL_LEVELS) level = TOTAL_LEVELS;
 			return 1 + Math.ceil(level / (2 + Map.random.rangeInt(3)));
@@ -341,6 +391,7 @@
 		
 		/* Returns the zone a level is in */
 		public function getLevelZone(level:int):int{
+			// from here on level is an index into levelZones
 			level--;
 			if(level <= 0) return 0;
 			if(level < gameState.levelZones.length) return gameState.levelZones[level];
@@ -348,8 +399,11 @@
 		}
 		
 		/* Create a satisfactory amount of monsters and loot for a level
-		 * 
-		 * Returns a list of monster XMLs and chest XMLs with loot therein */
+		 *
+		 * Returns a list of monster XMLs and chest XMLs with loot therein
+		 *
+		 * item is only given for an item dungeon: it is the enchanted item that opened it, and is hidden among the
+		 * loot. The number of things is then that of a much shallower level, though they are as strong as usual */
 		public function getLevelContent(level:int, item:XML = null):Object{
 			if(level > TOTAL_LEVELS) level = TOTAL_LEVELS;
 			var monsters:Array = [];
@@ -383,6 +437,8 @@
 			
 			// equipment needs to be distributed amongst monsters and
 			// runes need to go in chests
+			// 1 up to one less than the number of items (still 1 if there is just one). The item
+			// that was fed in is at the front of the list, so it is always dealt to a monster
 			var equippedMonsters:int = 1 + Map.random.range(equipment.length - 1);
 			if(monsters.length < equippedMonsters) equippedMonsters = monsters.length;
 			var loot:XML;
@@ -390,6 +446,7 @@
 				loot = equipment.shift();
 				
 				// never give monsters armour of indifference - there's no way to get it off them
+				// note: the armour has been taken off the list by now, so it does not turn up on the level at all
 				if(int(loot.@type) == Item.ARMOUR && int(loot.@name) == Item.INDIFFERENCE) continue;
 				
 				monsters[equippedMonsters].appendChild(loot);
@@ -399,12 +456,14 @@
 				
 				// bonus equipment - if the order of the items alternates between
 				// weapons and armour, we take it as a sign to double equip the monster
+				// counts as one of the equipped monsters, so that the items are sure to last
 				if((equippedMonsters) && loot.@type != equipment[0].@type){
 					monsters[equippedMonsters].appendChild(equipment.shift());
 					equippedMonsters--;
 				}
 			}
 			// the rest goes in chests, upto 3 items can go in a chest
+			// which list an item comes from is a coin flip. An empty list just costs another flip
 			while(equipment.length || runes.length){
 				var chestQuantity:int = 1 + Map.random.range(3);
 				if(chestQuantity > equipment.length + runes.length) chestQuantity = equipment.length + runes.length;
@@ -427,7 +486,9 @@
 			return obj;
 		}
 		
-		/* Return the pre-generated seed value for creating a given level */
+		/* Return the pre-generated seed value for creating a given level
+		 *
+		 * Levels past the prepared ones get a seed from the clock, which is then kept like the others */
 		public function getSeed(level:int, type:int):uint{
 			if(type == Map.MAIN_DUNGEON){
 				while(level >= gameState.seedsByLevel.length) gameState.seedsByLevel.push(Rng.seedFromDate());
@@ -438,7 +499,10 @@
 			return Math.random() * uint.MAX_VALUE;
 		}
 		
-		/* Creates content for the enchanted item side-level */
+		/* Creates content for the enchanted item side-level
+		 *
+		 * level and type are those of the place the player is in now, where the return portal will lead.
+		 * There is only one item dungeon, so this discards the one before along with everything in it */
 		public function setItemDungeonContent(item:Item, level:int, type:int):void{
 			// existing portals in a previous pocket dungeon need to be removed or reset
 			if(gameState.itemDungeonContent){
@@ -454,7 +518,9 @@
 			gameState.itemDungeonContent.monsterXp = getLevelXp(level);
 		}
 		
-		/* Retargets the underworld portal */
+		/* Retargets the underworld portal
+		 *
+		 * Changes only the end in the area. The caller has to see to the end in the dungeon */
 		public static function setUnderworldPortal(level:int, type:int):void{
 			UserData.settings.areaContent[Map.UNDERWORLD].portals = [<portal type={Portal.PORTAL} targetLevel={level} targetType={type} />];
 		}
@@ -464,7 +530,10 @@
 			UserData.settings.areaContent[Map.OVERWORLD].portals = [<portal type={Portal.PORTAL} targetLevel={level} targetType={type} />];
 		}
 		
-		/* Remove any connections to an existing item dungeon */
+		/* Remove any connections to an existing item dungeon
+		 *
+		 * Only looks at the portals in the areas. If that takes away the underworld's portal, a new pair is made, as
+		 * there must always be a way there */
 		public static function removeItemDungeonPortals():void{
 			var i:int, j:int, xml:XML;
 			var areaContent:Array = UserData.settings.areaContent;
@@ -489,8 +558,15 @@
 		}
 		
 		/* Distributes content across a level
-		 * 
-		 * Portals we leave alone for the Map to request when it needs to create access points */
+		 *
+		 * Portals we leave alone for the Map to request when it needs to create access points
+		 *
+		 * Called by Map once the layout, stairs and portals are done, with random being the seeded generator.
+		 * Puts entities in the ENTITIES layer and takes the Surfaces they use. Returns how many things count
+		 * towards completing the level (0 for areas).
+		 *
+		 * The monster and chest XML stays in the store until recycleLevel() replaces it, but xp and quest gems
+		 * are set to 0 here, and what is left of them is added back by recycleLevel() */
 		public function populateLevel(mapType:int, mapLevel:int, bitmap:MapBitmap, layers:Array, random:Rng):int{
 			var r:int, c:int;
 			var i:int, j:int, n:int;
@@ -520,6 +596,7 @@
 					cleared = gameState.clearedByLevel[mapLevel];
 					gameState.questGemsByLevel[mapLevel] = 0;
 					gameState.monsterXpByLevel[mapLevel] = 0;
+				// deeper than anything prepared: make every missing level up to this one. They have no monster xp
 				} else {
 					var obj:Object, fillLevel:int = gameState.monstersByLevel.length;
 					while(mapLevel >= gameState.monstersByLevel.length){
@@ -549,6 +626,7 @@
 			if(mapType != Map.AREA){
 				
 				// is the balrog on this level?
+				// (this adds to the stored list itself. recycleLevel() empties that list and stores the balrog apart)
 				if(mapType == Map.MAIN_DUNGEON && gameState.balrog && gameState.balrog.mapLevel == mapLevel) monsters.push(gameState.balrog.xml);
 				
 				// get monster xp split
@@ -563,6 +641,7 @@
 				var secretRoomList:Vector.<Room> = new Vector.<Room>();
 				// remove the start room
 				for(i = roomList.length - 1; i > -1; i--){
+					// marked by Map when it placed the way in, so that nothing waits next to the entrance
 					if(roomList[i].start){
 						roomList.splice(i, 1);
 						break;
@@ -577,6 +656,7 @@
 					secretRoomList.push(bitmap.rightSecretRoom);
 				}
 				// randomise
+				// Fisher-Yates shuffle, with all of the work in the loop header
 				for(i = roomList.length; i; j = random.rangeInt(i), room = roomList[--i], roomList[i] = roomList[j], roomList[j] = room){}
 				
 				// drop chests into rooms
@@ -586,6 +666,7 @@
 						surface = room.surfaces[random.rangeInt(room.surfaces.length)];
 						// seems to be really keen on putting chests on ladders - I'm not keen on this
 						if(surface.properties & Collider.LADDER){
+							// try this chest again with another room
 							i--;
 							continue;
 						}
@@ -597,6 +678,8 @@
 				}
 				
 				// sort monsters by racial group - packs of similar monsters look good
+				// The groups are handled in the order that for..in gives the names, which AS3 does not define. All random
+				// draws from here on depend on that order
 				var groups:Object = {};
 				var group:String;
 				for(i = 0; i < monsters.length; i++){
@@ -630,10 +713,12 @@
 					room = roomList[i];
 					while(monsterGroup.length){
 						if(room.surfaces.length){
+							// how many of the group to put here: from half to twice the mean
 							n = (mean * 0.5) + random.range(mean * 1.5);
 							if(n < 1) n = 1;
 							if(n > monsterGroup.length) n = monsterGroup.length;
 							if(n > room.surfaces.length) n = room.surfaces.length - 2;
+							// popping takes from the end of the group's own list, the stored list is left as it is
 							while(n-- > 0 && room.surfaces.length){
 								j++;
 								surface = room.surfaces[random.rangeInt(room.surfaces.length)];
@@ -660,6 +745,7 @@
 			} else {
 				// on areas we use the mapX and mapY properties to place items, falling back to scattering
 				if(mapLevel == Map.OVERWORLD){
+					// the row (r) and columns where an item can be laid down, in tiles
 					minX = 2;
 					maxX = bitmap.width - 2;
 					r = bitmap.height - 2;
@@ -669,6 +755,8 @@
 					r = bitmap.height - 3;
 				}
 				var areaContent:Array = UserData.settings.areaContent;
+				// In areas "chests" is only the way things are stored: the items inside lie on the ground. Items keep the
+				// column they were dropped in, but are always put back on the same row
 				for(i = 0; i < areaContent[mapLevel].chests.length; i++){
 					var children:XMLList = areaContent[mapLevel].chests[i].children();
 					for each(xml in children){
@@ -679,6 +767,7 @@
 						}
 						item = XMLToEntity(c, r, xml);
 						item.dropToMap(c, r, false);
+						// more than one thing in a cell is kept as an Array
 						if(layers[Map.ENTITIES][r][c]){
 							if(layers[Map.ENTITIES][r][c] is Array){
 								layers[Map.ENTITIES][r][c].push(item);
@@ -691,6 +780,7 @@
 					}
 				}
 				if(mapLevel == Map.OVERWORLD){
+					// on top of the grindstone's block
 					if(UserData.settings.specialItemChest){
 						chest = XMLToEntity(bitmap.width - 2, bitmap.height - 3, UserData.settings.specialItemChest, mapLevel, mapType);
 						layers[Map.ENTITIES][bitmap.height - 3][bitmap.width - 2] = chest;
@@ -701,7 +791,11 @@
 			return completionCount;
 		}
 		
-		/* Distributes quest gems to the map */
+		/* Distributes quest gems to the map
+		 *
+		 * Tries random cells until total gems lie on solid floor. With dropToMap false they go in the layers of a level
+		 * being built. With true (a quest accepted in play) they become active at once, with sparks.
+		 * note: past 1000 tries breaker only prints a trace, it does not end the loop */
 		public function dropQuestGems(total:int, layers:Array, bitmap:MapBitmap, dropToMap:Boolean = false):void{
 			
 			var breaker:int = 1000;
@@ -733,7 +827,9 @@
 			return false;
 		}
 		
-		/* Fetch all portals on a level - used by Map to create portal access points */
+		/* Fetch all portals on a level - used by Map to create portal access points
+		 *
+		 * Returns a copy of the list, except on a level that had none stored yet */
 		public function getPortals(level:int, mapType:int):Array{
 			var list:Array = [];
 			if(mapType == Map.MAIN_DUNGEON){
@@ -753,7 +849,9 @@
 			return list;
 		}
 		
-		/* Search the levels for a given portal type and remove it - this prevents multiples of the same portal */
+		/* Search the levels for a given portal type and remove it - this prevents multiples of the same portal
+		 *
+		 * Stops at the first one found. Portals inside the areas are not searched */
 		public function removePortal(targetLevel:int, targetType:int):void{
 			// NB: the item dungeon portal can have varying targetLevels, hence we prune all item-dungeons when requested
 			var i:int, j:int, xml:XML;
@@ -778,7 +876,9 @@
 			}
 		}
 		
-		/* Returns the amount of secrets in this level */
+		/* Returns the amount of secrets in this level
+		 *
+		 * The getters for secrets, traps and altars fill in missing levels as they are asked for */
 		public function getSecrets(dungeonLevel:int, dungeonType:int):int{
 			if(dungeonType == Map.MAIN_DUNGEON){
 				while(dungeonLevel >= gameState.secretsByLevel.length) gameState.secretsByLevel.push(2);
@@ -811,7 +911,9 @@
 			return 0;
 		}
 		
-		/* Removes a secret for good */
+		/* Removes a secret for good
+		 *
+		 * Without this it would be back on the next visit, since the level is built again from the counts */
 		public function removeSecret(dungeonLevel:int, dungeonType:int):void{
 			if(dungeonType == Map.MAIN_DUNGEON){
 				gameState.secretsByLevel[dungeonLevel]--;
@@ -838,7 +940,9 @@
 			}
 		}
 		
-		/* Removes traps and secrets to keep map identified */
+		/* Removes traps and secrets to keep map identified
+		 *
+		 * Called by Game.levelComplete(). Altars, and items lying about, stay */
 		public function clearLevel(dungeonLevel:int, dungeonType:int):void{
 			if(dungeonType == Map.MAIN_DUNGEON){
 				gameState.trapsByLevel[dungeonLevel] = 0;
@@ -852,7 +956,11 @@
 		}
 		
 		/* This method tracks down monsters and items and pulls them back into the content manager to be sent out
-		 * again if the level is re-visited */
+		 * again if the level is re-visited
+		 *
+		 * Must run while the old level's entities, items, portals and layers are all still there. An entity is either
+		 * in the active lists or in a layer cell (MapTileConverter clears the cell when it activates one), so nothing
+		 * is stored twice */
 		public function recycleLevel(mapLevel:int, mapType:int):void{
 			var i:int;
 			// no recycling debug
@@ -890,6 +998,7 @@
 			var portal:Portal;
 			for(i = 0; i < game.portals.length; i++){
 				portal = game.portals[i];
+				// stairs are built anew with the level, portals that are closing are let go
 				if(portal.type != Portal.STAIRS && (portal.state == Portal.OPEN || portal.state == Portal.OPENING)){
 					recycleEntity(portal, mapLevel, mapType);
 				}
@@ -921,7 +1030,10 @@
 			//}
 		}
 		
-		/* Used in concert with the recycleLevel() method to convert level assets to XML and store them */
+		/* Used in concert with the recycleLevel() method to convert level assets to XML and store them
+		 *
+		 * Traps, altars and secret walls are not stored here, only counted (see removeTrap and the like), and what
+		 * is not dealt with below (torches, critters, chaos walls) is made new by Map each time */
 		public function recycleEntity(entity:Entity, level:int, mapType:int):void{
 			var i:int, item:Item, character:Character;
 			var chest:XML;
@@ -970,6 +1082,7 @@
 				if(mapType == Map.MAIN_DUNGEON) gameState.monsterXpByLevel[level] += (entity as Monster).xpReward;
 				else if(mapType == Map.ITEM_DUNGEON) gameState.itemDungeonContent.monsterXp += (entity as Monster).xpReward;
 				// do not recycle generated monsters
+				// (mimics, chaos wall golems and those from portals have the number -1)
 				if((entity as Monster).characterNum > -1) monsters.push(entity.toXML());
 				
 			} else if(entity is Balrog){
@@ -1001,6 +1114,8 @@
 					return;
 				}
 				
+				// loose items are gathered up in chests. A dropped item is therefore in a chest on the next visit,
+				// except in the areas, where populateLevel() lays it out again
 				if(chests.length > 0){
 					chest = chests[chests.length - 1];
 					if(chest.item.length < 1 + Map.random.range(3)){
@@ -1016,6 +1131,7 @@
 					chests.push(chest);
 				}
 				
+			// toXML() returns null for a chest that has been opened
 			} else if(entity is Chest){
 				chest = entity.toXML();
 				// the only chest in the overworld is the special item chest
@@ -1040,8 +1156,10 @@
 		}
 		
 		/* Create a random character appropriate for the dungeon level
-		 * 
-		 * Currently set up for just Monsters */
+		 *
+		 * Currently set up for just Monsters
+		 *
+		 * The result starts three levels below the dungeon level, but not under -1. Uses the seeded generator */
 		public static function createCharacterXML(mapLevel:int, characterType:int):XML{
 			var name:int;
 			var level:int = mapLevel - 3;
@@ -1049,13 +1167,17 @@
 			if(UserData.settings.ascended) level++;
 			if(level < -1) level = -1;
 			if(characterType == Character.MONSTER){
+				// the deeper, the more of the deck there is to choose from
 				var nameRange:int = mapLevel > monsterNameDeck.length ? monsterNameDeck.length : mapLevel;
 				name = monsterNameDeck[Map.random.rangeInt(nameRange)];
 			}
 			return <character characterNum={(Character.characterNumCount++)} name={name} type={characterType} level={level} />;
 		}
 		
-		/* Create a random elite mob */
+		/* Create a random elite mob
+		 *
+		 * Its race can be any in the deck, also one from a deeper zone. eliteNames is a hash of races used
+		 * already, this adds to it */
 		public static function createEliteXML(mapLevel:int, eliteNames:Object):XML{
 			var name:int;
 			var level:int = mapLevel - 2;
@@ -1101,7 +1223,10 @@
 			return xml;
 		}
 		
-		/* Create xml for The Balrog */
+		/* Create xml for The Balrog
+		 *
+		 * It carries the amulet of yendor, the aim of the game. The level is only a placeholder, as Balrog.mapInit() sets
+		 * it to that of the player. gameState.balrog.mapLevel must be set first, for the weapon */
 		public static function createBalrogXML():XML{
 			var xml:XML =<character characterNum={-1} name={Character.BALROG} type={Character.MONSTER} level={1} rank={Character.ELITE} levelState={Balrog.STAIRS_DOWN_TAUNT} />;
 			var yendorXML:XML =<item name={Item.YENDOR} type={Item.ARMOUR} level={Game.MAX_LEVEL} />;
@@ -1111,8 +1236,12 @@
 			return xml;
 		}
 		
-		/* Create a random item appropriate for the dungeon level */
+		/* Create a random item appropriate for the dungeon level
+		 *
+		 * type is one of Item.WEAPON, ARMOUR, RUNE and HEART. Uses the seeded generator, also when called during play
+		 * (altars, scavenging gnolls), which does no harm as Map sets the seed again for each level */
 		public static function createItemXML(mapLevel:int, type:int):XML{
+			// how many effect levels to share out. Zero or less for none, so there are none before level 4
 			var enchantments:int = -2 + Map.random.range(mapLevel);
 			var name:int;
 			var level:int = Math.min(1 + Map.random.range(mapLevel), Game.MAX_LEVEL);
@@ -1151,6 +1280,8 @@
 				var runeList:Vector.<int> = new Vector.<int>();
 				var enchantmentName:int, enchantmentNameRange:int;
 				while(enchantments--){
+					// Two rolls, one inside the other, so low numbered effects come up more often. These are effect ids
+					// themselves, the shuffled rune deck is not used here
 					enchantmentNameRange = Map.random.range(Game.MAX_LEVEL);
 					if(enchantmentNameRange > mapLevel) enchantmentNameRange = mapLevel;
 					enchantmentName = Map.random.range(enchantmentNameRange);
@@ -1163,6 +1294,7 @@
 				// to stack the effects
 				var bucket:Vector.<int> = new Vector.<int>(Game.MAX_LEVEL);
 				var i:int;
+				// an effect that came up more than once becomes one effect of a higher level
 				for(i = 0; i < runeList.length; i++){
 					bucket[runeList[i]]++;
 				}
@@ -1206,10 +1338,15 @@
 		}
 		
 		/* Converts xml to entities
-		 * 
+		 *
 		 * All Entities have a toXML() method that allows a snapshot of the object to be taken for storage in the
 		 * game save, or as a template for copies of that object. This method converts the xml into objects for
-		 * use in the engine. */
+		 * use in the engine.
+		 *
+		 * x and y are in tiles. mapLevel and mapType only matter for chests and portals, whose look depends on
+		 * them. The entity is not put in the level: the caller stores it in a layer or activates it.
+		 * A portal that leads back to the level just left is also set as game.entrance.
+		 * An element with any other name than those tested for here causes an error */
 		public static function XMLToEntity(x:int, y:int, xml:XML, mapLevel:int = 0, mapType:int = 0):*{
 			var objectType:String = xml.name();
 			var i:int, children:XMLList, item:XML, mc:DisplayObject, obj:*;
@@ -1300,6 +1437,8 @@
 			return obj;
 		}
 		
+		/* The xp needed to get through one experience level, from "level" to the one after it.
+		 * Used as the scale for rewards, so that they keep up with depth. level must be 1 or more */
 		public static function getLevelXp(level:int):Number{
 			if(level > Game.MAX_LEVEL) level = Game.MAX_LEVEL;
 			return xpTable[level] - xpTable[level - 1];

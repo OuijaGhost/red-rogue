@@ -17,14 +17,19 @@
 	 */
 	public class Lightning{
 		
+		// Game holds one of these. strike() is called again on each frame that lightning is to show, as
+		// Game.main() clears the shape it is drawn on
 		public static var game:Game;
 		
 		private var i:int;
+		// search for the next step: the 8 neighbours, the distance from each to the target, and the nearest
 		private var best:Number;
 		private var node:Pixel;
 		private var nodes:Vector.<Pixel>;
 		private var h:Vector.<int>;
 		
+		// in cells of the lightning's own grid (SCALE pixels): s is the current position, f the finish, d the
+		// step just taken
 		private var sx:int;
 		private var sy:int;
 		private var fx:int;
@@ -50,6 +55,7 @@
 			new Pixel( 1, 1)
 		];
 		
+		// pixels to a cell
 		public static const SCALE:Number = 4;
 		public static const INV_SCALE:Number = 1.0 / 4;
 		
@@ -65,7 +71,9 @@
 		}
 		
 		/* Generates the lightning graphic and returns whether the lightning walk was successful
-		 * in reaching its target or was blocked by a wall */
+		 * in reaching its target or was blocked by a wall
+		 *
+		 * Start and finish are in level pixels. map is the collision map, as [y][x]. It is drawn on gfx at once */
 		public function strike(gfx:Graphics, map:Vector.<Vector.<int>>, startX:Number, startY:Number, finishX:Number, finishY:Number):Boolean{
 			// by randomising the search order of nodes we avoid paths being weighted
 			randomiseArray(pos, game.random);
@@ -106,6 +114,7 @@
 				gfx.moveTo((SCALE * 0.5) + sx * SCALE, (SCALE * 0.5) + sy * SCALE);
 				dx = node.x - sx;
 				dy = node.y - sy;
+				// knock the step off course, for a jagged line. It may overshoot, so the loop heads back again
 				dx += game.random.range(-dy) * 1.5 + game.random.range(dy) * 1.5;
 				dy += game.random.range(-dx) * 1.5 + game.random.range(dx) * 1.5;
 				sx += dx;
@@ -130,7 +139,9 @@
 		
 		/* A recursive function that sends out random tendrils that either get blocked by walls or
 		 * lose all energy to continue - this creates the branched forks that extend from the lightning
-		 * path proper - these have no impact on the Boolean returned */
+		 * path proper - these have no impact on the Boolean returned
+		 *
+		 * decay is 0 to 1: how visible the branch is and the chance that it goes on */
 		private function lightningBranch(gfx:Graphics, x:int, y:int, dx:int, dy:int, mapX:int, mapY:int, decay:Number):void{
 			gfx.lineStyle(1, 0xFFFFFF, decay);
 			gfx.moveTo((SCALE * 0.5) + x * SCALE, (SCALE * 0.5) + y * SCALE);

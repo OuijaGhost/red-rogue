@@ -39,9 +39,28 @@
 	 *
 	 * changeSelection: Every time the menu is moved, change is called. The programmer may want to
 	 * emit a noise for this, or deactivate/reactivate options based on where the user has
-	 * walked to. Bear in mind that MenuOptions are already capable of deactivating other
-	 * options when stepped forward through (this is to prevent infinite menu walks, whilst
-	 * allowing a recursive path to define hot keys).
+	 * walked to. The "set hot key" options lead back to the trunk so that a path can be recorded;
+	 * MenuOption.recordable = false is what keeps such a walk from going round for ever.
+	 *
+	 * These "events" are plain method calls on the subclass, no flash Event is dispatched.
+	 *
+	 * The subclasses are GameMenu, TitleMenu, DeathMenu and PlayerConsumedMenu. MenuCarousel puts
+	 * one of them on screen at a time and Game calls main() on that one every frame, even while it
+	 * is hidden, because hot keys have to work without the menu open.
+	 *
+	 * Panes: three TextBoxes sit side by side in textHolder. previousTextBox (left) is the list we
+	 * came from, currentTextBox (middle) the list we are in, and nextTextBox (right) a preview of
+	 * the list the highlighted option leads to. The selection window never moves: each TextBox is
+	 * shifted up by its list's selection so that the selected line lies inside the window. When the
+	 * next or current list is a MenuInfo, infoTextBox is shown instead.
+	 *
+	 * Moving: a move changes the lists at once (select, stepRight, stepLeft) and redraws every box
+	 * at its final position. The animate methods then put the boxes back where they were, and main()
+	 * slides them home over moveReset frames. "capture" holds a picture of the pane that the redraw
+	 * replaced, so that it can fade out.
+	 *
+	 * Every MenuList remembers its own selection, so a list shared by two menus or reached by two
+	 * paths also shares its highlighted line.
 	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
@@ -50,9 +69,10 @@
 		public static var game:Game;
 		
 		// gfx
-		public var carousel:MenuCarousel;
-		public var textHolder:Sprite;
-		public var help:TextBox;
+		public var carousel:MenuCarousel; // set by MenuCarousel.addMenu(), activate() adds this menu to it
+		public var textHolder:Sprite; // holds the panes, its y is the line the selection sits on
+		public var help:TextBox; // strip along the top showing MenuOption.help
+		// the fixed frame around the selected line, and the lines that fade out to either side of it
 		public var selectionWindow:Bitmap;
 		public var selectionWindowTaperPrevious:Bitmap;
 		public var selectionWindowTaperNext:Bitmap;
@@ -60,33 +80,42 @@
 		public var currentTextBox:TextBox;
 		public var nextTextBox:TextBox;
 		public var infoTextBox:TextBox;
+		// picture of a pane (or of the whole menu, on execution) that is on its way out
 		public var capture:CaptureBitmap;
+		// picture of the chosen line, held still while the captured menu slides away from around it
 		public var selectionCopyBitmap:Bitmap;
-		public var selectText:TextBox;
+		public var selectText:TextBox; // "select" prompt, faded in when a step right would execute the option
 		
-		public var selection:int;
-		public var hideChangeSelection:Boolean;
+		public var selection:int; // index in currentMenuList, a copy of currentMenuList.selection
+		public var hideChangeSelection:Boolean; // true stops select() from calling changeSelection()
 		
+		// the lists walked through to get here: [0] is the trunk, the last is currentMenuList. The option
+		// taken from each one is its options[selection]
 		public var branch:Vector.<MenuList>;
 		public var branchStringCurrentOption:String;
 		public var branchStringHistory:String;
 		public var branchStringSeparator:String = "/";
 		
+		// one per hot key, null when nothing is bound. Entry i belongs to Key.custom[HOT_KEY_OFFSET + i]
 		public var hotKeyMaps:Vector.<HotKeyMap>;
-		public var hotKeyMapRecord:HotKeyMap;
+		public var hotKeyMapRecord:HotKeyMap; // not null whilst a hot key is being recorded
+		// made by the init...MenuOption() methods, which only GameMenu calls. They are null elsewhere
 		public var changeKeysOption:MenuOption;
 		public var hotKeyOption:MenuOption;
-		public var inputOption:MenuOption;
+		public var inputOption:MenuOption; // not used
 		
+		// contents of the three panes. previous is null at the trunk, next is null on an option that executes
 		public var previousMenuList:MenuList;
 		public var currentMenuList:MenuList;
 		public var nextMenuList:MenuList;
 		
+		// one line lists that wait for a key / controller button instead of offering a choice. main() watches
+		// for them. They are static so that TitleMenu can use the controller list that GameMenu made
 		public static var keyChanger:MenuList;
 		public static var padChanger:MenuList;
 		public var controllerOption:MenuOption;
 		public static var padDefaultsOption:MenuOption;
-		private var padListening:Boolean;
+		private var padListening:Boolean; // true whilst Gamepad is capturing a control for padChanger
 		
 		// display area that the menu takes up
 		public var _width:Number;
@@ -95,32 +124,41 @@
 		public var maskShape:Shape;
 		
 		// animation and key states - move delay is consistent through all menus
+		// keyLock: ignore all input until every key and the mouse have been let go of
+		// moveDelay: frames taken by one move, a user setting (1 to 5)
 		public var keyLock:Boolean;
 		public static var moveDelay:int = 4;
 		
+		// Direction values are the bit flags UP, RIGHT, DOWN and LEFT.
+		// dirStack is a queue of moves waiting for the current animation, dir is the move being animated
+		// (0 when at rest), moveCount the frames it has left and moveReset the frames a move takes, which
+		// shrinks from moveDelay towards 1 whilst a direction is held down
 		private var dirStack:Vector.<int>;
 		private var dir:int;
 		private var moveCount:int;
 		private var moveReset:int;
+		// change per frame of the animation: vx, vy in pixels, the rest in alpha
 		private var vx:Number;
 		private var vy:Number;
 		private var previousAlphaStep:Number;
 		private var currentAlphaStep:Number;
 		private var nextAlphaStep:Number;
 		private var captureAlphaStep:Number;
+		// change per frame of the opening animation, see activate()
 		private var helpVy:Number;
 		private var alphaStep:Number;
-		private var keysDown:int;
-		private var hotKeyDown:Vector.<Boolean>;
-		private var keysLocked:int;
-		private var keysHeldCount:int;
-		private var stackCount:int;
+		private var keysDown:int; // directions held this frame
+		private var hotKeyDown:Vector.<Boolean>; // per hot key, stops a held key from firing again
+		private var keysLocked:int; // directions that have moved the menu and are still held
+		private var keysHeldCount:int; // frames until a held direction starts to repeat
+		private var stackCount:int; // not used
 		private var movementMovieClips:Vector.<MovieClip>;
-		private var movementGuideCount:int;
-		private var animatingSelection:Boolean;
-		private var notVistitedColFrame:int;
-		private var inputKeyPressed:Boolean;
+		private var movementGuideCount:int; // frames at rest until the movement arrows appear
+		private var animatingSelection:Boolean; // first half of the execution animation, see animateRight()
+		private var notVistitedColFrame:int; // index into NOT_VISITED_COLS
+		private var inputKeyPressed:Boolean; // a key is held in a MenuInputList, so it types once only
 		
+		// sizes are in pixels, delays in frames
 		public static const LIST_WIDTH:Number = 100;
 		public static const LINE_SPACING:Number = 11;
 		public static const SELECTION_WINDOW_TAPER_WIDTH:Number = 50;
@@ -133,32 +171,38 @@
 		public static const BACKGROUND_COL:uint = 0x66111111;
 		public static const BORDER_COL:uint = 0xFF999999;
 		
+		// one pulse of brightness, a frame per entry, for options with visited == false
 		public static var NOT_VISITED_COLS:Vector.<ColorTransform>;
 		
-		// game key properties
+		// game key properties - indices into Key.custom, the same as Game.UP_KEY etc.
 		public static const UP_KEY:int = 0;
 		public static const DOWN_KEY:int = 1;
 		public static const LEFT_KEY:int = 2;
 		public static const RIGHT_KEY:int = 3;
 		public static const MENU_KEY:int = 4;
 		
-		// infoTextBox states
+		// infoTextBox states (not used)
 		public static const HIDDEN:int = 0;
 		public static const PREVIEW:int = 1;
 		public static const EXPANDED:int = 2;
 		
+		// index in Key.custom of the first hot key
 		public static const HOT_KEY_OFFSET:int = 5;
 		
+		// directions as bit flags. The values match Collider.UP etc. because Game.getMouseSwipe() returns those
 		public static const UP:int = 1;
 		public static const RIGHT:int = 2;
 		public static const DOWN:int = 4;
 		public static const LEFT:int = 8;
 		
+		// indices into movementMovieClips
 		public static const UP_MOVE:int = 0;
 		public static const RIGHT_MOVE:int = 1;
 		public static const DOWN_MOVE:int = 2;
 		public static const LEFT_MOVE:int = 3;
 		
+		/* width and height are the visible area in pixels, the menu is masked to it. Subclasses usually
+		 * build their lists after super() and call setTrunk() themselves. Key.hotKeyTotal must be set first */
 		public function Menu(width:Number, height:Number, trunk:MenuList = null):void{
 			_width = width;
 			_height = height;
@@ -201,9 +245,12 @@
 			// create TextBoxes to render the current state of the menu
 			textHolder = new Sprite();
 			addChild(textHolder);
+			// centre the middle pane. Vertically it is centred in what is left below the help strip,
+			// which takes up about three lines
 			textHolder.x = (-LIST_WIDTH * 0.5 + _width * 0.5) >> 0;
 			textHolder.y = ((LINE_SPACING * 3) + (_height - (LINE_SPACING * 3)) * 0.5 - LINE_SPACING * 0.5) >> 0;
 			
+			// the heights are placeholders, renderMenu() resizes each box to its list
 			previousTextBox = new TextBox(LIST_WIDTH, 1 + LINE_SPACING + TextBox.BORDER_ALLOWANCE * 2, BACKGROUND_COL, BORDER_COL);
 			previousTextBox.alpha = 0.7;
 			previousTextBox.wordWrap = false;
@@ -395,6 +442,7 @@
 					
 					previousMenuList = currentMenuList;
 					currentMenuList = nextMenuList;
+					// the key that brought us here is still down and must not be taken as the answer
 					if(currentMenuList == keyChanger || currentMenuList == padChanger) keyLock = true;
 					if(currentMenuList is MenuInputList) (currentMenuList as MenuInputList).begin();
 					update();
@@ -408,12 +456,12 @@
 						hotKeyMapRecord.push(currentMenuList.options[currentMenuList.selection], currentMenuList.selection);
 						hotKeyMaps[hotKeyMapRecord.key] = hotKeyMapRecord;
 						hotKeyMapRecord = null;
-						// because recording a hot key involves deactivating recursive MenuOptions
-						// we have to return to the trunk by foot.
+						// the recording is over, return to the trunk by foot without calling changeSelection()
 						hideChangeSelection = true;
 						while(branch.length > 1) stepLeft();
 						hideChangeSelection = false;
 					} else {
+						// handled here because this option is offered by both GameMenu and TitleMenu
 						if(currentMenuList.options[currentMenuList.selection] == padDefaultsOption){
 							Gamepad.setDefaults();
 							if(game.console) game.console.print("controller set to defaults");
@@ -422,11 +470,13 @@
 							executeSelection();
 						}
 						
+						// the option decides where the menu goes afterwards, see MenuOption.selectionStep
 						var selectionStep:int = currentMenuList.options[currentMenuList.selection].selectionStep;
 						if(selectionStep == MenuOption.TRUNK) setTrunk(branch[0]);
 						else {
 							if(selectionStep == MenuOption.EXIT_MENU){
 								setTrunk(branch[0]);
+								// pauseGame() is a toggle, here it closes the menu and resumes the game
 								if(Game.game.state == Game.MENU){
 									Game.game.pauseGame();
 								}
@@ -455,10 +505,12 @@
 		 * of their forebears, so the branch history and previousMenuList is used
 		 */
 		public function stepLeft():void{
+			// at the trunk there is nowhere to go, and nothing happens
 			if(previousMenuList){
 				// are we recording?
 				if(hotKeyMapRecord){
 					hotKeyMapRecord.pop();
+					// stepped back out of the list the recording started from: cancel the recording
 					if(hotKeyMapRecord.length < 0){
 						hotKeyMapRecord = null;
 					}
@@ -495,6 +547,7 @@
 				previousTextBox.visible = false;
 				selectionWindowTaperPrevious.visible = false;
 			}
+			// these lists show a prompt when stepped into, and the present binding when previewed (below)
 			if(currentMenuList){
 				if(currentMenuList == keyChanger){
 					keyChanger.options[0].name = "press a key";
@@ -517,6 +570,7 @@
 					selectionWindow.visible = false;
 				}
 				
+			// an inactive option does not get a preview of its list
 			} else if(currentMenuList.options[selection].active && nextMenuList){
 				if(nextMenuList is MenuInfo){
 					(nextMenuList as MenuInfo).renderCallback();
@@ -563,6 +617,9 @@
 			}
 		}
 		
+		/* Moves the selection up a line and sets up the slide. The preview pane changes to another list,
+		 * so the old one is captured and cross-faded with the new. There must be a line above.
+		 * This and the other three animate methods are only called from main() */
 		private function animateUp():void{
 			//if((dir & UP) && moveReset > 2) moveReset--;
 			
@@ -575,6 +632,8 @@
 			nextAlphaStep = SIDE_ALPHAS / moveReset;
 			captureAlphaStep = -SIDE_ALPHAS / moveReset;
 			
+			// select() draws the list at its destination, so note where it was, work out the speed from the
+			// difference and put it back
 			var currentY:Number = currentTextBox.y;
 			select(selection - 1);
 			vy = (currentTextBox.y - currentY) / moveReset;
@@ -586,6 +645,7 @@
 			dir &= ~DOWN;
 		}
 		
+		/* As animateUp(), but down a line */
 		private function animateDown():void{
 			//if((dir & DOWN) && moveReset > 2) moveReset--;
 			
@@ -609,6 +669,14 @@
 			dir &= ~UP;
 		}
 		
+		/* Steps into the next list, or executes the option when there is no next list.
+		 *
+		 * Stepping in: the lists move along one pane, the boxes are redrawn and then pushed a pane to the
+		 * right, from where main() slides them back.
+		 *
+		 * Executing: the action is carried out here, before anything is seen to move. The animation then
+		 * runs in two halves of moveDelay * 3 frames: the captured menu slides left and fades out around the
+		 * chosen line (animatingSelection), and the menu fades in at wherever it ended up */
 		private function animateRight():void{
 			if(nextMenuList){
 				if(nextMenuList.accessible){
@@ -621,6 +689,7 @@
 					previousTextBox.x += LIST_WIDTH;
 					currentTextBox.x += LIST_WIDTH;
 					nextTextBox.x += LIST_WIDTH;
+					// stepRight() has moved everything along, this is now the list after the one stepped into
 					if(nextMenuList){
 						infoTextBox.x += LIST_WIDTH;
 						infoTextBox.alpha = 0;
@@ -659,6 +728,7 @@
 				currentTextBox.alpha = 0;
 				nextTextBox.alpha = 0;
 			
+				// main() copies moveReset to moveCount again, that count is used up by the second half
 				moveReset = moveDelay * 3;
 				moveCount = moveReset;
 				
@@ -678,6 +748,7 @@
 			dir &= ~LEFT;
 		}
 		
+		/* Steps back a list. The boxes are redrawn, then pushed a pane to the left for main() to slide back */
 		private function animateLeft():void{
 			// capture the next menu
 			if(infoTextBox.visible){
@@ -712,7 +783,11 @@
 		}
 		
 		/* We listen for key input here, the keyLock property is used to stop the menu
-		 * endlessly firing the same selection */
+		 * endlessly firing the same selection
+		 *
+		 * Called by Game every frame for the current menu, on screen or not. "parent" is null when the menu
+		 * is hidden, in which case only hot keys are read. In order: opening animation, text entry,
+		 * key and controller rebinding, hot keys, directions, decoration, then the move itself */
 		public function main(e:Event = null):void{
 			var i:int, j:int, newKey:int, inputList:MenuInputList, menuInfo:MenuInfo
 			
@@ -729,6 +804,7 @@
 			// if we are listening for input:
 			if(currentMenuList is MenuInputList){
 				inputList = currentMenuList as MenuInputList;
+				// a controller sends key presses too, they are not typing
 				if(Key.keysPressed && !Gamepad.anyDown){
 					if(!inputKeyPressed){
 						newKey = Key.keyLog[Key.KEY_LOG_LENGTH - 1];
@@ -741,6 +817,7 @@
 				} else {
 					inputKeyPressed = false;
 				}
+				// directions are letters here and must not move the menu
 				keyLock = true;
 				if(inputList.done) stepLeft();
 			}
@@ -749,10 +826,12 @@
 				if(Key.keysPressed && !Gamepad.anyDown){
 					// ignore cursor keys - some idiot will try to brick the menu for themselves
 					if(!(Key.isDown(Keyboard.UP) || Key.isDown(Keyboard.RIGHT) || Key.isDown(Keyboard.DOWN) || Key.isDown(Keyboard.LEFT))){
+						// the newest key is last in the log. The lines of the key list are in Key.custom order
 						newKey = Key.keyLog[Key.KEY_LOG_LENGTH - 1];
 						Key.custom[previousMenuList.selection] = newKey;
 						// change the menu names of the affected keys
 						changeKeyName(changeKeysOption.target.options[previousMenuList.selection], newKey);
+						// a hot key is also named in the "set hot key" list
 						if(previousMenuList.selection >= HOT_KEY_OFFSET){
 							changeKeyName(hotKeyOption.target.options[previousMenuList.selection - HOT_KEY_OFFSET], newKey);
 						}
@@ -785,6 +864,7 @@
 					keyLock = true;
 					stepLeft();
 				}
+			// left the list, or the menu closed, before anything was pressed
 			} else if(padListening){
 				padListening = false;
 				Gamepad.stopCapture();
@@ -810,6 +890,8 @@
 			// load key inputs into a single variable
 			var lastKeysDown:int = keysDown;
 			keysDown = 0;
+			// the arrow keys work the menu whatever the player has bound, except in multiplayer where they
+			// belong to the minion. Opposite directions cancel out
 			if(Key.keysPressed || game.mousePressed){
 				// bypass reading keys if the menu is not on the display list
 				if(parent){
@@ -855,8 +937,10 @@
 						}
 					}
 				} else {
+					// keys held as the menu opens are ignored until they are let go of
 					keyLock = true;
 				}
+				// the same direction is still held, count down to fast browsing
 				if(lastKeysDown & keysDown){
 					if(keysHeldCount) keysHeldCount--;
 				}
@@ -933,9 +1017,11 @@
 			}
 			// check if there are directions loaded into the dirStack
 			if(dir == 0){
+				// take the next legal move from the queue, skipping any that lead nowhere
 				do{
 					if(dirStack.length){
 						dir = dirStack.shift();
+						// the menu may have moved since this was queued, so check that the move is still possible
 						if((dir & UP) && selection > 0) animateUp();
 						else if((dir & DOWN) && selection < currentMenuList.options.length - 1) animateDown();
 						else if(
@@ -999,6 +1085,7 @@
 							
 							if(infoTextBox.visible){
 								menuInfo = (currentMenuList as MenuInfo) || (nextMenuList as MenuInfo);
+								// the info box is LIST_WIDTH wider once it is stepped into, so grow or shrink it on the way
 								if(menuInfo == currentMenuList || (menuInfo == nextMenuList && (dir & LEFT))){
 									infoTextBox.setSize(infoTextBox.width - vx, infoTextBox.height);
 								}
@@ -1040,6 +1127,7 @@
 		
 		/* Update the bitmapdata for the selection window */
 		public function drawSelectionWindow():void{
+			// a filled rectangle with its middle cleared leaves a frame a pixel wide
 			selectionWindow.bitmapData.fillRect(
 				new Rectangle(
 					selectionWindow.bitmapData.rect.x,
@@ -1055,6 +1143,7 @@
 					selectionWindow.bitmapData.rect.height- 2
 				), 0x0);
 				var step:int = 255 / SELECTION_WINDOW_TAPER_WIDTH;
+			// each step takes 5 off the alpha byte (the top 8 bits), fading the lines out away from the window
 			for(var c:uint = SELECTION_WINDOW_COL, n:int = 0; n < SELECTION_WINDOW_TAPER_WIDTH; c -= 0x01000000 * step, n++){
 				selectionWindowTaperNext.bitmapData.setPixel32(n, 0, c);
 				selectionWindowTaperNext.bitmapData.setPixel32(n, selectionWindow.height-1, c);
@@ -1107,6 +1196,7 @@
 			changeKeysOption.recordable = false;
 		}
 		
+		// names of the first HOT_KEY_OFFSET entries of Key.custom, in order
 		public static const PAD_ACTION_NAMES:Array = ["up", "down", "left", "right", "menu"];
 		
 		/* Inits a MenuOption that leads to a MenuList offering the ability to choose what the
@@ -1141,17 +1231,16 @@
 			controllerOption.recordable = false;
 		}
 		
-		/* Returns a MenuOption that leads to a MenuList offering the ability to create "hot keys"
+		/* Creates hotKeyOption, which leads to a MenuList offering the ability to create "hot keys"
 		 *
 		 * Recording a hot key involves walking from the trunk out and firing a executeSelection
 		 * method. This will not fire the method, but store the selections made and bind
 		 * them to that hot key. Pressing the hot key will then walk the menu back to the trunk
 		 * and out to the selected option for that hot key.
 		 *
-		 * This feature requires submitting the trunk MenuList and a MenuOption that can be
-		 * deactivated to prevent the user from walking out to the hot key menu again or
-		 * doing another menu activity like redefining keys. I will expand the deactivation
-		 * reference to an array at a later date.
+		 * Every option in the list points at the trunk, so choosing one starts the walk again from there with
+		 * stepRight() recording. hotKeyOption and changeKeysOption are not recordable, which prevents the
+		 * user from walking out to the hot key menu again or redefining keys whilst recording.
 		 */
 		public function initHotKeyMenuOption(trunk:MenuList):void{
 			var hotKeyMenuList:MenuList = new MenuList();
@@ -1182,7 +1271,8 @@
 			}
 		}
 		
-		/* Changes the name of a menu option associated with a key to a given keyCode */
+		/* Changes the name of a menu option associated with a key to a given keyCode. Only the part after
+		 * the ":" is replaced */
 		private function changeKeyName(option:MenuOption, newKey:int):void{
 			var str:String = option.name.substr(0, option.name.indexOf(":") + 1) + Key.keyString(newKey);
 			option.name = str;

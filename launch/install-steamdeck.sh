@@ -29,6 +29,7 @@ if pgrep -x steam >/dev/null 2>&1; then
 	exit 1
 fi
 
+# only the program files are replaced: the saves and files folders in there are left as they are
 mkdir -p "$dest" || exit 1
 cp "$here/game.swf" "$here/ruffle" "$here/redrogue.sh" "$dest/" || exit 1
 chmod +x "$dest/ruffle" "$dest/redrogue.sh"

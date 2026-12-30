@@ -18,7 +18,13 @@ package com.robotacid.ui.menu {
 	import flash.geom.Rectangle;
 	/**
 	 * A special diagnostic menu for modifying levels to find bugs
-	 * 
+	 *
+	 * It is part of the debug menu. Most options are inactive because they are not meant to be executed:
+	 * the highlighted one is a palette item, and Editor calls applySelection() to put it on the map where
+	 * the mouse is. The on / off lists work the same way, Editor reads their selection to decide what to
+	 * draw. Only "launch test bed", "enter dungeon level" and "remap ai graph" are executed, by
+	 * GameMenu.executeSelection().
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class EditorMenuList extends MenuList {
@@ -29,15 +35,18 @@ package com.robotacid.ui.menu {
 		public var menu:GameMenu;
 		public var editor:Editor;
 		
+		// palettes for the block layer and the entity layer of the map
 		public var createBlockList:MenuList;
 		public var createObjectList:MenuList;
 		
+		// the selection in these lists is used as an id: a Character name, a Gate name and a level - 1
 		public var raceList:MenuList;
 		public var critterList:MenuList;
 		public var gateList:MenuList;
 		public var dungeonLevelList:MenuList;
 		public var renderList:MenuList;
 		
+		// off / on lists for the overlays that Editor.render() draws
 		public var renderCollisionList:MenuList;
 		public var renderAIGraphList:MenuList;
 		public var renderAIEscapeGraphList:MenuList;
@@ -45,7 +54,7 @@ package com.robotacid.ui.menu {
 		public var renderAIWallWalkEscapeGraphList:MenuList;
 		public var renderAIPathsList:MenuList;
 		public var renderSurfacesList:MenuList;
-		public var lightList:MenuList;
+		public var lightList:MenuList; // see setLight()
 		
 		public var blockLayerOption:MenuOption;
 		public var objectLayerOption:MenuOption;
@@ -64,9 +73,11 @@ package com.robotacid.ui.menu {
 		public var onOption:MenuOption;
 		public var offOption:MenuOption;
 		
+		// applySelection() types: the frame the button went down, and the frames it is held after that
 		public static const MOUSE_CLICK:int = 0;
 		public static const MOUSE_HELD:int = 1;
 		
+		// selection in the off / on lists
 		public static const OFF:int = 0;
 		public static const ON:int = 1;
 		
@@ -127,6 +138,7 @@ package com.robotacid.ui.menu {
 			var renderSurfacesOption:MenuOption = new MenuOption("surfaces", renderSurfacesList);
 			var lightOption:MenuOption = new MenuOption("light", lightList);
 			
+			// the same two options are in every off / on list, it is each list's selection that matters
 			onOption = new MenuOption("on", null, false);
 			offOption = new MenuOption("off", null, false);
 			
@@ -202,8 +214,12 @@ package com.robotacid.ui.menu {
 			lightList.options.push(onOption);
 		}
 		
-		/* Performs an action at mapX, mapY based on the current configuration of the EditorMenuList */
+		/* Performs an action at mapX, mapY based on the current configuration of the EditorMenuList
+		 *
+		 * mapX and mapY are in tiles. type is MOUSE_CLICK or MOUSE_HELD: blocks are painted by either,
+		 * everything else is only placed by a click */
 		public function applySelection(mapX:int, mapY:int, type:int):void{
+			// what to do depends on the list the menu is in and the option highlighted there
 			var list:MenuList = menu.currentMenuList;
 			var option:MenuOption = list.options[list.selection];
 			var converter:MapTileConverter = game.mapTileManager.converter;
@@ -213,6 +229,8 @@ package com.robotacid.ui.menu {
 			if(type <= MOUSE_HELD){
 				if(option == deleteOption){
 					if(list == createBlockList){
+						// a block is held in three places: the collision map, the picture of the level and the
+						// bitmap it was generated from
 						game.world.removeMapPosition(mapX, mapY);
 						renderer.blockBitmapData.fillRect(mapRect, 0x0);
 						game.map.bitmap.bitmapData.setPixel32(mapX, mapY, MapBitmap.EMPTY);
@@ -231,6 +249,7 @@ package com.robotacid.ui.menu {
 						id = MapTileConverter.LADDER_LEDGE;
 						game.map.bitmap.bitmapData.setPixel32(mapX, mapY, MapBitmap.LADDER_LEDGE);
 					}
+					// convertIndicesToObjects() converts for the layer that was set last
 					game.world.map[mapY][mapX] = MapTileConverter.getMapProperties(id);
 					game.mapTileManager.changeLayer(MapTileManager.BLOCK_LAYER);
 					blit = converter.convertIndicesToObjects(mapX, mapY, id) as BlitRect;
@@ -252,6 +271,7 @@ package com.robotacid.ui.menu {
 					converter.convertIndicesToObjects(mapX, mapY, id);
 					
 				} else if(list == raceList){
+					// -1 stands for no id, so it will not be chosen as a quest target
 					xml =<character characterNum={-1} name={raceList.selection} type={Character.MONSTER} level={dungeonLevelList.selection + 1} />;
 					entity = Content.XMLToEntity(mapX, mapY, xml);
 					converter.convertIndicesToObjects(mapX, mapY, entity);
@@ -291,6 +311,8 @@ package com.robotacid.ui.menu {
 			}
 		}
 		
+		/* Shows or hides the darkness, n is OFF or ON. The map type is changed as well, so other code will take
+		 * the level for an area when it is off. Only called when the test bed is launched */
 		public function setLight(n:int):void{
 			if(n == OFF){
 				game.map.type = Map.AREA;

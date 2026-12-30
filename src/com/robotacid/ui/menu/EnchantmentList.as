@@ -4,7 +4,10 @@
 	
 	/**
 	 * Manages a dead list of enchantment names for the player to review an item's enchantments
-	 * 
+	 *
+	 * InventoryMenuList has one of these, shared by all weapons and armour. GameMenu.changeSelection()
+	 * fills it for the item the selection is on.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class EnchantmentList extends MenuList{
@@ -13,6 +16,8 @@
 			super(options);
 		}
 		
+		/* Rebuilds the list for an item. The options that lead here (pointers) are made inactive when the item
+		 * has nothing to show, and the list is then left as it was. A hidden curse is not given away */
 		public function update(item:Item):void{
 			var i:int;
 			

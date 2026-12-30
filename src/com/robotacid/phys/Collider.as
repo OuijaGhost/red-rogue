@@ -19,37 +19,71 @@ package com.robotacid.phys {
 	 * callback must call CollisionWorld.removeCollider as it is assumed the callback will want access to
 	 * the world before the collider is destroyed
 	 *
+	 * Who collides with whom: a mover is stopped by a tile or another Collider when that obstacle
+	 * - has the property for the side being hit (moving right hits LEFT sides), and
+	 * - has no property that is in the ignoreProperties of the mover.
+	 * Only the mover's ignoreProperties are read, so ignoring works in one direction. For two things to pass
+	 * through each other both have to ignore the other.
+	 *
+	 * Standing: whatever a Collider rests on is its "parent", and moves its children along with it. When it
+	 * stands on the map the parent is its own mapCollider, a dummy that is put in the place of the tile.
+	 * A Collider with a parent has no gravity applied to it.
+	 *
+	 * Positions are in pixels with x,y at the top left, velocities are in pixels per frame.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class Collider extends Rectangle {
 		
+		// null when not in the simulation
 		public var world:CollisionWorld;
+		// what this is standing on, null in mid air
 		public var parent:Collider;
+		// stand-in for the tile that this is standing on. Not in the world's list of colliders
 		public var mapCollider:Collider;
+		// what is standing on this, from left to right
 		public var children:Vector.<Collider>;
+		// the game object that this belongs to
 		public var userData:*;
 		public var stackCallback:Function;
+		// note: never called at present, the lines that set "crushed" are commented out
 		public var crushCallback:Function;
+		// called with the stomping Collider when one with stompProperties lands on this. Having a callback is
+		// what makes a Collider open to being stomped
 		public var stompCallback:Function;
+		// The last Collider touched on each side, null if none. Not set by the map (see pressure).
+		// CollisionWorld clears these and pressure at the start of each frame
 		public var upContact:Collider;
 		public var rightContact:Collider;
 		public var downContact:Collider;
 		public var leftContact:Collider;
 		
+		// FALL, STACK, HOVER or MAP_COLLIDER
 		public var state:int;
+		// bit flags of what this is and which of its sides are solid
 		public var properties:int;
+		// anything with one of these properties does not get in the way of this
 		public var ignoreProperties:int;
+		// non zero if this can stomp. note: only that is checked, not whether the victim has the properties
 		public var stompProperties:int;
 		public var vx:Number;
 		public var vy:Number;
 		public var gravity:Number;
+		// vx and vy are multiplied by these every frame, 1 keeps all speed
 		public var dampingX:Number;
 		public var dampingY:Number;
+		// how much of a push gets through: 1 moves along fully, 0 can't be pushed. Game sets this to 0 for all
+		// characters after each physics step, a melee hit sets it to 1 to let the victim be shoved for one step
 		public var pushDamping:Number;
+		// bit flags of the sides that met an obstacle or were pushed this frame, by the map as well
 		public var pressure:int;
 		public var crushed:Boolean;
+		// frames left until this falls asleep, at 0 main() is no longer called. Set it to AWAKE_DELAY when
+		// changing vx or vy from outside, moving wakes it up by itself
 		public var awake:int;
+		// true to have the edge of the world set pressure too
 		public var boundsPressure:Boolean;
+		// false if nothing may use this as a parent, and it does not take one either
 		public var stackable:Boolean;
 		
 		/* Establishes a minimum movement policy */
@@ -69,6 +103,9 @@ package com.robotacid.phys {
 		public static const DEFAULT_PUSH_DAMPING:Number = 1;
 		
 		// states
+		// FALL: in mid air. STACK: standing on something. main() switches between these two by itself.
+		// HOVER: no gravity, for climbing and flying, set and ended by the owner.
+		// MAP_COLLIDER: a moving piece of map. Not stopped by anything, pushes others in full
 		public static const FALL:int = 0;
 		public static const STACK:int = 1;
 		public static const HOVER:int = 2;
@@ -77,6 +114,8 @@ package com.robotacid.phys {
 		/* No block here */
 		public static const EMPTY:int = 0;
 		
+		// The bits below are shared by Collider.properties and the tiles of CollisionWorld.map.
+		// UP, RIGHT, DOWN and LEFT are also used as directions all over the game
 		// properties 0 to 3 are the sides of a Rectangle
 		public static const UP:int = 1 << 0;
 		public static const RIGHT:int = 1 << 1;
@@ -132,6 +171,8 @@ package com.robotacid.phys {
 		/* This Collider is the end-game boss */
 		public static const BALROG:int = 1 << 26;
 		
+		/* scale is the size of a map tile in pixels, for the mapCollider. The new Collider is not in a world yet,
+		 * use CollisionWorld.restoreCollider() */
 		public function Collider(x:Number = 0, y:Number = 0, width:Number = 0, height:Number = 0, scale:Number = 0, properties:int = SOLID, ignoreProperties:int = 0, state:int = 0){
 			super(x, y, width, height);
 			this.properties = properties;
@@ -155,9 +196,11 @@ package com.robotacid.phys {
 			}
 		}
 		
+		/* Moves this Collider by one frame. Called by CollisionWorld whilst awake */
 		public function main():void{
 			if(state == STACK || state == FALL){
 				
+				// x goes first, so that walking off an edge below removes the parent before gravity is considered
 				vx *= dampingX;
 				if((vx > 0 ? vx : -vx) > MOVEMENT_TOLERANCE) moveX(vx);
 				
@@ -166,6 +209,7 @@ package com.robotacid.phys {
 					parent.removeChild(this);
 				}
 				
+				// in mid air, or standing and thrown upwards
 				if(!parent || vy < -MOVEMENT_TOLERANCE){
 					vy = vy * dampingY + gravity;
 					if((vy > 0 ? vy : -vy) > MOVEMENT_TOLERANCE) moveY(vy);
@@ -173,6 +217,7 @@ package com.robotacid.phys {
 					vy = 0;
 				}
 				
+				// moveY() may have found a floor
 				if(parent){
 					if(state != STACK){
 						state = STACK;
@@ -200,6 +245,7 @@ package com.robotacid.phys {
 			if((vx > 0 ? vx : -vx) < MOVEMENT_TOLERANCE && (vy > 0 ? vy : -vy) < MOVEMENT_TOLERANCE && (awake)) awake--;
 		}
 		
+		/* Moves by an amount of pixels without changing the velocity. Not used by the game */
 		public function drag(vx:Number, vy:Number):void{
 			moveX(vx);
 			moveY(vy);
@@ -233,7 +279,8 @@ package com.robotacid.phys {
 			return 0;
 		}
 		
-		/* add a child Collider to this Collider - it will move when this collider moves */
+		/* add a child Collider to this Collider - it will move when this collider moves
+		 * The child must not have another parent, remove it from that first */
 		public function addChild(collider:Collider):void{
 			collider.parent = this;
 			collider.vy = 0;
@@ -256,7 +303,8 @@ package com.robotacid.phys {
 			}
 		}
 		
-		/* remove a child collider from children */
+		/* remove a child collider from children, it wakes up and starts to fall
+		 * It must be one of the children, otherwise the last child gets removed */
 		public function removeChild(collider:Collider):void{
 			collider.parent = null;
 			children.splice(children.indexOf(collider), 1);
@@ -281,7 +329,8 @@ package com.robotacid.phys {
 			awake = AWAKE_DELAY;
 		}
 		
-		/* Creates a parent Collider out of thin air for this Collider - there are edge cases where this is desirable */
+		/* Creates a parent Collider out of thin air for this Collider - there are edge cases where this is desirable
+		 * Not used by the game */
 		public function createParent(properties:int):void{
 			if(parent) parent.removeChild(this);
 			mapCollider.x = x - width * 0.5;
@@ -290,6 +339,15 @@ package com.robotacid.phys {
 			mapCollider.addChild(this);
 		}
 		
+		/* Moves by vx pixels, or as far as obstacles allow, pushing other Colliders out of the way
+		 *
+		 * Returns the distance actually moved. When this is called on an obstacle that is being pushed, the
+		 * pusher shortens its own move by the difference. "source" is the Collider doing the pushing.
+		 *
+		 * Inside this method vx is the remaining distance of this move and this.vx the velocity, which is
+		 * zeroed on impact. The steps are: tiles, other Colliders, edge of the world, move, take children along.
+		 *
+		 * FilterCollider has a copy of this method and of moveY() */
 		public function moveX(vx:Number, source:Collider = null):Number{
 			if((vx > 0 ? vx : -vx) < MOVEMENT_TOLERANCE) return 0;
 			var i:int;
@@ -311,6 +369,8 @@ package com.robotacid.phys {
 				// =============================================================================
 				// collision with map:
 				if(state != MAP_COLLIDER){
+					// Only tiles in the path are tested, from the one after our leading edge to the one that vx reaches.
+					// Tiles that we already overlap don't count, so it is possible to get out of a wall
 					// inline Math.ceil on X axis
 					n = (x + width + vx - INTERVAL_TOLERANCE) * world.invScale;
 					maxX = n != n >> 0 ? (n >> 0) + 1 : n >> 0;
@@ -321,10 +381,12 @@ package com.robotacid.phys {
 					if(maxX >= world.width) maxX = world.width - 1;
 					minY = (y + INTERVAL_TOLERANCE) * world.invScale;
 					
+					// a label, it lets the first hit end both loops
 					scanForwards:
 					for(mapX = minX; mapX <= maxX; mapX++){
 						for(mapY = minY; mapY <= maxY; mapY++){
 							property = world.map[mapY][mapX];
+							// cut vx short to land exactly on the edge of the tile
 							if(mapX * world.scale < (x + width - INTERVAL_TOLERANCE) + vx && (property & LEFT) && !(property & ignoreProperties)){
 								vx -= (x + width + vx) - mapX * world.scale;
 								if(this.vx > 0) this.vx = 0;
@@ -350,12 +412,15 @@ package com.robotacid.phys {
 						}
 					}
 					for(i = 0; i < obstacles.length; i++){
+						// nearest obstacles first: once one has shortened vx the ones behind it may be out of reach
 						collider = obstacles[i];
 						// because the vx may get altered over this loop, we need to still check for overlap
 						if(collider.x < x + width + vx){
 							// bypass colliders we're already inside and platform vs platform
 							if(collider.x > x + width - INTERVAL_TOLERANCE && !(state == MAP_COLLIDER && collider.state == MAP_COLLIDER)){
 								
+								// ask the obstacle to make way, it answers with how far it got. This is the recursion that lets
+								// a push travel down a queue
 								obstacleShouldMove = (x + width + vx) - collider.x;
 								if(collider.state == MAP_COLLIDER) obstacleActuallyMoved = 0;
 								else if(collider.pushDamping == 1 || state == MAP_COLLIDER) obstacleActuallyMoved = collider.moveX(obstacleShouldMove, this);
@@ -395,6 +460,7 @@ package com.robotacid.phys {
 				}
 			} else if(vx < 0){
 				
+				// from here on the same again for the opposite direction, with the signs reversed
 				// =============================================================================
 				// collision with map:
 				if(state != MAP_COLLIDER){
@@ -484,10 +550,12 @@ package com.robotacid.phys {
 			x += vx;
 			
 			// if the collider has a parent, check it is still sitting on it
+			// walked off the edge
 			if(parent && (x + width <= parent.x || x >= parent.x + parent.width)){
 				parent.removeChild(this);
 			}
 			// if the collider has children, move them
+			// start with the child in front, so that they don't bump into each other
 			if(children.length){
 				if(vx > 0){
 					for(i = children.length - 1; i > -1; i--){
@@ -506,6 +574,10 @@ package com.robotacid.phys {
 			return vx;
 		}
 		
+		/* Moves by vy pixels, or as far as obstacles allow. Works like moveX() with these additions:
+		 *
+		 * moving down onto something makes it our parent, or stomps on it
+		 * moving up into something lifts it and makes it our child */
 		public function moveY(vy:Number, source:Collider = null):Number{
 			if((vy > 0 ? vy : -vy) < MOVEMENT_TOLERANCE) return 0;
 			var i:int, j:int;
@@ -600,6 +672,7 @@ package com.robotacid.phys {
 									// this is specific to Red Rogue, used by Characters to perform their stomp-stun attack
 									if(stompProperties && Boolean(collider.stompCallback)){
 										
+										// shove the victim out sideways, to the side that its center is on. Our own fall is not cut short
 										n = collider.x + collider.width * 0.5;
 										if(n < x + width * 0.5){
 											collider.moveX(x - (collider.x + collider.width + MOVEMENT_TOLERANCE));
@@ -620,6 +693,7 @@ package com.robotacid.phys {
 										 //stomp callback only when the victim's center is under our base - be generous
 										//if(!collider.crushed && (n < x || n > x + width - INTERVAL_TOLERANCE)) collider.stompCallback(this);
 										collider.stompCallback(this);
+										// we did not land, so don't end up standing on the victim or anything else
 										divorce();
 										
 									} else {
@@ -658,7 +732,7 @@ package com.robotacid.phys {
 				// =============================================================================
 				// collision with map:
 				if(state != MAP_COLLIDER){
-					// inline Math.floor on X axis
+					// inline Math.floor on Y axis
 					n = (y + vy) * world.invScale - 1;
 					maxY = n << 0;
 					maxX = (x + width - INTERVAL_TOLERANCE) * world.invScale;
@@ -728,6 +802,7 @@ package com.robotacid.phys {
 										//collider.crushed = true;
 									}
 								}
+								// (only one that could be lifted, pushDamping 0 means that it did not move)
 								// make the obstacle a child of this Collider
 								if((stackable && collider.stackable) && collider.state != MAP_COLLIDER && collider.parent != this && collider.pushDamping > 0){
 									if(collider.parent) collider.parent.removeChild(collider);
@@ -758,6 +833,7 @@ package com.robotacid.phys {
 				}
 			// if there is a parent, is it still below?
 			} else if(vy < 0){
+				// when it is the parent that pushes us up we stay on it
 				if(parent && parent != source && parent.y > y + height + INTERVAL_TOLERANCE){
 					parent.removeChild(this);
 				}
@@ -773,7 +849,7 @@ package com.robotacid.phys {
 			return vy;
 		}
 		
-		/* Return a recent contact */
+		/* Return a recent contact, null if there is none. With several the order is up, right, down, left */
 		public function getContact():Collider{
 			if(upContact) return upContact;
 			else if(rightContact) return rightContact;
@@ -782,7 +858,10 @@ package com.robotacid.phys {
 			return null
 		}
 		
-		/* Pushes a collider out of any map surfaces it overlaps - used to resolve changing a collider's shape */
+		/* Pushes a collider out of any map surfaces it overlaps - used to resolve changing a collider's shape
+		 *
+		 * Tests the tiles at the middle of each side. It moves out only if the side is in the near half of the
+		 * tile, so it corrects overlaps of up to half a tile. "world" is needed only when not in one yet */
 		public function resolveMapInsertion(world:CollisionWorld = null):void{
 			world = world || this.world;
 			if(!world) return;
@@ -847,7 +926,8 @@ package com.robotacid.phys {
 			return "(x:"+x+" y:"+y+" width:"+width+" height:"+height+" type:"+propertiesToString(properties)+")";
 		}
 		
-		/* Returns all properties of this block as a string */
+		/* Returns the properties of this block as a string, for debugging
+		 * Only the first 12 bits are looked at, everything from CHARACTER onwards is left out */
 		public static function propertiesToString(type:int):String{
 			if (type == EMPTY) return "EMPTY";
 			var n:int, s:String = "";

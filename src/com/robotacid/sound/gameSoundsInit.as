@@ -1,6 +1,11 @@
 package com.robotacid.sound {
 	
-	/* Initialises the SoundManager and all of the sounds that are used in the game */
+	/* Initialises the SoundManager and all of the sounds that are used in the game
+	 *
+	 * Each line is: sound class (from assets/assets.swc), the name to play it by, and its base volume, which
+	 * is multiplied with the volume asked for when it is played. Sounds with a number at the end are
+	 * variations that code picks from at random. A name that is not in this list plays nothing and gives
+	 * no error. Map music is looked up as the zone's name + "Music", see Game.changeMusic() */
 	public function gameSoundsInit():void {
 		SoundManager.addSound(new JumpSound, "jump", 0.6);
 		SoundManager.addSound(new StepsSound, "step", 0.6);

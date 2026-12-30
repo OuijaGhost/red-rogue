@@ -3,24 +3,32 @@ package com.robotacid.ui {
 	import flash.display.Sprite;
 	/**
 	 * A simple fade to segue between scenes with optional text inbetween
-	 * 
+	 *
+	 * Game has one, drawn over the level but under the menus. init() starts it and Game.main() calls main() every
+	 * frame while "active" is true. The order is: fade to black, changeOverCallback (load the level or
+	 * change the screen, unseen), text fades in, waits and fades out, black fades away.
+	 *
+	 * While it is active in the GAME state the level does not run.
+	 *
 	 * @author Aaron Steed, robotacid.com
 	 */
 	public class Transition extends Sprite{
 		
 		public var active:Boolean;
-		public var changeOverCallback:Function;
-		public var completeCallback:Function;
-		public var dir:int;
-		public var forceComplete:Boolean;
+		public var changeOverCallback:Function; // called once the screen is black
+		public var completeCallback:Function; // meant for the end of the fade, no caller uses it: see main()
+		public var dir:int; // 1: fading to black, -1: fading from black, 0: done
+		public var forceComplete:Boolean; // keep going when the game is in the MENU state, where it would otherwise pause
+		// on-screen buttons (touch builds, set by Game) that are hidden during a transition. buttonsVisible
+		// remembers which of them were showing
 		public var buttons:Array;
 		public var buttonsVisible:Array;
 		
 		private var textBox:TextBox;
-		private var textCount:int;
+		private var textCount:int; // frames left to hold the text
 		
-		public static const FADE_STEP:Number = 1.0 / 10;
-		public static const TEXT_DELAY:int = 60;
+		public static const FADE_STEP:Number = 1.0 / 10; // alpha per frame
+		public static const TEXT_DELAY:int = 60; // frames, 2 seconds
 		
 		public function Transition() {
 			active = false;
@@ -41,6 +49,7 @@ package com.robotacid.ui {
 			textBox.y = Game.HEIGHT * 0.5 - textBox.height * 0.5;
 		}
 
+		/* Advances the transition by a frame */
 		public function main():void{
 			// fade in text and delay
 			if(alpha == 1 && textBox.visible){
@@ -77,6 +86,7 @@ package com.robotacid.ui {
 						active = false;
 						graphics.clear();
 						changeOverCallback = null;
+						// note: cleared here, so the call to completeCallback below never happens
 						completeCallback = null;						
 						for (var i:int = 0; i < buttons.length; i++) {
 							var b:MovieClip = buttons[i];
@@ -88,7 +98,10 @@ package com.robotacid.ui {
 			}
 		}
 		
-		/* Initiate a transition */
+		/* Initiate a transition
+		 *
+		 * An empty text skips the text. skipToBlack starts at full black, changeOverCallback is then called
+		 * before this returns */
 		public function init(changeOverCallback:Function, completeCallback:Function = null, text:String = "", skipToBlack:Boolean = false, forceComplete:Boolean = false):void{
 			this.changeOverCallback = changeOverCallback;
 			this.completeCallback = completeCallback;

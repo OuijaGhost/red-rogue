@@ -2,7 +2,8 @@
 	import flash.display.DisplayObjectContainer;
 	import flash.display.MovieClip;
 	
-	/* Pause hack - freezes mc and all of its children */
+	/* Pause hack - sets all of the children of mc playing again from the frame that they are on, see stopClips.
+	 * This includes clips that were not playing before. mc itself is not started */
 	public function startClips(mc:DisplayObjectContainer):void{
 		for(var i:int = 0; i < mc.numChildren; i++){
 			if (mc.getChildAt(i) is MovieClip){

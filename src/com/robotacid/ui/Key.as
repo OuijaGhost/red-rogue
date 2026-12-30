@@ -29,14 +29,28 @@ package com.robotacid.ui {
     import flash.events.KeyboardEvent;
 	import flash.ui.Keyboard;
 	
+	/**
+	 * What this version does on top of the original described above:
+	 *
+	 * Game asks for keys in two ways. isDown() takes a key code. customDown() takes an index into
+	 * "custom", the player's own key bindings: 0 to 4 are up, down, left, right and menu (Game.UP_KEY
+	 * and so on), from 5 (Menu.HOT_KEY_OFFSET) are the hot keys.
+	 *
+	 * Gamepad sends key events on the same stage, so controller input arrives here as keys.
+	 *
+	 * init() has to run before other code listens for keys on the stage, so that the state here is up
+	 * to date when their listeners run.
+	 */
 	public class Key {
 		public static var initialized:Boolean = false;  // marks whether or not the class has been initialized
         private static var keysDown:Array = [];  // stores key codes of all keys pressed
+		// action index -> key code, loaded from UserData.settings.customKeys
 		public static var custom:Array; // list of customised keys
 		public static var reserved:Array = []; // list of reserved keys
+		// while true isDown and customDown return false (a Dialog is open)
 		public static var lockOut:Boolean = false; // used to brick the Key class
 		public static var stage:Stage;
-		public static var keysPressed:int = 0;
+		public static var keysPressed:int = 0; // how many keys are held down now
 		public static const NUMBER_0:int = 48;
 		public static const NUMBER_1:int = 49;
 		public static const NUMBER_2:int = 50;
@@ -74,11 +88,12 @@ package com.robotacid.ui {
 		public static const Y:int = 89;
 		public static const Z:int = 90;
 		
+		// the last KEY_LOG_LENGTH key codes received, newest last. A held key that repeats is logged each time
 		public static var keyLog:Array = [];
-		public static var keyLogString:String = "";
+		public static var keyLogString:String = ""; // keyLog as "38,38,40", for matchLog()
 		public static const KEY_LOG_LENGTH:int = 10;
 		
-		public static var hotKeyTotal:int = 0;
+		public static var hotKeyTotal:int = 0; // number of hot keys at the end of custom, set by Game
 		
 		public static const KONAMI_CODE:String = [Keyboard.UP, Keyboard.UP, Keyboard.DOWN, Keyboard.DOWN, Keyboard.LEFT, Keyboard.RIGHT, Keyboard.LEFT, Keyboard.RIGHT, B, A].toString();
 		
@@ -87,9 +102,8 @@ package com.robotacid.ui {
         /*
         * Initializes the key class creating assigning event
         * handlers to capture necessary key events from the stage
-		*
-		* optional customKeys is an array of key codes referring to
-		* user definable keys
+        *
+        * The custom keys are set separately, in Key.custom
         */
         public static function init(_stage:Stage):void {
             if (!initialized) {
@@ -138,6 +152,7 @@ package com.robotacid.ui {
         */
         private static function keyPressed(event:KeyboardEvent):void {
             // create a property in keysDown with the name of the keyCode
+			// a held key sends this event again and again, count it once
 			if(!Boolean(keysDown[event.keyCode])) keysPressed++;
             keysDown[event.keyCode] = true;
 			
@@ -160,6 +175,7 @@ package com.robotacid.ui {
 		
         /**
         * Event handler for Flash Player deactivation
+        * Also called by Game when it shows the "click to play" prompt
         */
         public static function clearKeys(event:Event = null):void {
             // clear all keys in keysDown since the player cannot
@@ -168,10 +184,12 @@ package com.robotacid.ui {
 			keysPressed = 0;
         }
 		
-		/* key code -> name of the controller button a launcher has put on that key */
+		/* key code -> name of the controller button a launcher has put on that key. null when no launcher
+		 * has named any, eg: when controllers are read by Gamepad */
 		public static var padNames:Object;
 
-		/* Takes the launcher's list of buttons, written as "32:a,70:b" (key code:button name) */
+		/* Takes the launcher's list of buttons, written as "32:a,70:b" (key code:button name). It comes from
+		 * the "pad" launch parameter, see launch/redrogue.sh. Names are cut to 5 letters */
 		public static function setPadNames(str:String):void{
 			padNames = null;
 			if(!str) return;
@@ -234,6 +252,7 @@ package com.robotacid.ui {
 					return "tab";
 				case Keyboard.UP:
 					return "up";
+				// punctuation keys, and the plus and minus of the number pad ("n")
 				case 186:
 					return ":";
 				case 188:
@@ -254,8 +273,10 @@ package com.robotacid.ui {
 					return "'";
 				default:
 					if(keyCode >= 96 && keyCode <= 105){
+						// number pad digits: 96 to 105 are 48 above the character codes of "0" to "9"
 						return "n "+String.fromCharCode(keyCode-48);
 					} else {
+						// key codes of letters and digits are the same as their character codes
 						return String.fromCharCode(keyCode);
 					}
 			}

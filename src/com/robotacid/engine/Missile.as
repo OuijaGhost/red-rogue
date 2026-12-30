@@ -16,33 +16,45 @@
 	/**
 	* Basic missile class - only moves in straight lines for now
 	*
+	* Used for arrows and thrown weapons (ITEM), thrown runes (RUNE), shots from traps (DART) and the chaos
+	* bolts of cog critters (CHAOS). Characters create them in Character.shoot(), Trap and Critter
+	* create their own with no sender.
+	*
+	* Speed is constant: main() sets the velocity again every frame and gravity is off. main() then looks at
+	* what the collider pressed against, which is the result of the physics step before it, and hits,
+	* bounces, converts the wall or dies
+	*
 	* @author Aaron Steed, robotacid.com
 	*/
 	public class Missile extends ColliderEntity{
 		
-		public var type:int;
+		public var type:int; // ITEM, RUNE, DART or CHAOS, not the type of a Character
+		// direction, -1, 0 or 1 on each axis, multiplied by speed (pixels per frame)
 		public var dx:Number;
 		public var dy:Number;
 		public var speed:Number;
-		public var effect:Effect;
-		public var sender:Character;
+		public var effect:Effect; // cast on what it hits, null for ITEM
+		public var sender:Character; // null for shots from traps and critters
+		// the thrown item, or the launcher if a missile weapon fired this. Set to null once the item is used up
+		// or caught. Whatever is still here and throwable is dropped on the floor by kill()
 		public var item:Item;
-		public var clipRect:Rectangle;
-		public var reflections:int;
-		public var alchemical:Boolean;
+		public var clipRect:Rectangle; // optional, in level pixels: only this area is drawn (hides darts inside the ceiling)
+		public var reflections:int; // bounces off walls left
+		public var alchemical:Boolean; // may turn a wall it hits into something else, see alchemy()
 		
+		// from the top left of the collider to the origin of gfx
 		private var offsetX:Number;
 		private var offsetY:Number;
-		private var catchable:Boolean;
-		private var debris:Boolean;
+		private var catchable:Boolean; // has bounced, so the sender may catch it
+		private var debris:Boolean; // leaves a trail of debrisType, a Renderer index or -1 for drips
 		private var debrisType:int;
 		
 		protected static var target:Character;
 		
-		public static const LIGHTNING_DAMAGE_RATIO:Number = 1 / 8;
+		public static const LIGHTNING_DAMAGE_RATIO:Number = 1 / 8; // of the item's damage, before a random roll
 		public static const CHAKRAM_REFLECTIONS:int = 10;
 		public static const RUNE_REFLECTIONS:int = 5;
-		public static const CHAOS_MISSILE_RADIUS:Number = 3;
+		public static const CHAOS_MISSILE_RADIUS:Number = 3; // pixels
 		
 		// missile types
 		public static const ITEM:int = 1;
@@ -56,6 +68,12 @@
 		public static const LIGHTNING_SOUNDS:Array = ["lightning1", "lightning2", "lightning3", "lightning4"];
 		public static const PIERCE_SOUNDS:Array = ["pierce1", "pierce2"];
 		
+		/* x and y are in pixels. With a sender they only matter briefly, the missile is moved to the middle of
+		 * the sender. ignore and firingTeam are Collider flags: what the missile flies through, and which team's
+		 * missile it counts as (PLAYER_MISSILE or MONSTER_MISSILE).
+		 *
+		 * The missile adds itself to the game. Note that the constructor can already hit a character, see
+		 * ghostCheck() */
 		public function Missile(
 			mc:DisplayObject, x:Number, y:Number, type:int, sender:Character, dx:Number, dy:Number, speed:Number,
 			ignore:int = 0, effect:Effect = null, item:Item = null, clipRect:Rectangle = null, reflections:int = 0,
@@ -79,6 +97,7 @@
 			
 			createCollider(x, y, Collider.LEFT | Collider.RIGHT | Collider.MISSILE | firingTeam, ignore, Collider.HOVER, false);
 			
+			// the graphic may be rotated, so its bounds are no use for the size of the collider
 			if(type == CHAOS){
 				collider.x = x - CHAOS_MISSILE_RADIUS;
 				collider.y = y - CHAOS_MISSILE_RADIUS;
@@ -92,10 +111,12 @@
 				if(dx < 0) collider.x = (sender.collider.x + sender.collider.width * 0.5) - collider.width;
 				else if(dx > 0) collider.x = sender.collider.x + sender.collider.width * 0.5
 				collider.y = (sender.collider.y + sender.collider.height * 0.5) - collider.height * 0.5;
+				// keep tall missiles off the floor
 				if(collider.y + collider.height >= sender.collider.y + sender.collider.height){
 					collider.y = (sender.collider.y + sender.collider.height) - collider.height;
 				}
 			}
+			// no slowing down
 			collider.dampingX = 1;
 			collider.dampingY = 1;
 			game.world.restoreCollider(collider);
@@ -110,6 +131,7 @@
 					effectName = effect.name;
 					effectLevel = effect.level;
 				} else {
+					// an item can hold several enchantments, one of them picked at random decides the look
 					var itemEffect:Effect = item.effects[game.random.rangeInt(item.effects.length)];
 					effectName = itemEffect.name;
 					effectLevel = itemEffect.level;
@@ -134,6 +156,7 @@
 				} else if(effectName == Item.FEAR){
 					gfx.transform.colorTransform = new ColorTransform(0, 0, 0);
 					debris = true;
+					// drips instead of debris, see main()
 					debrisType = -1;
 				}
 			}
@@ -147,6 +170,7 @@
 				
 				// create a top surface for the harpoon	
 				} else if(item.name == Item.HARPOON){
+					// the harpoon can be stood upon: it is slow and no longer counts as a missile of either team
 					collider.properties |= Collider.UP;
 					this.speed *= 0.5;
 					collider.properties &= ~(firingTeam);
@@ -158,6 +182,7 @@
 			var bounds:Rectangle = gfx.getBounds(gfx);
 			offsetX = -bounds.left;
 			offsetY = -bounds.top;
+			// flipped graphics extend to the left of their origin
 			if(mc.scaleX == -1){
 				offsetX = bounds.width + bounds.left;
 			}
@@ -169,22 +194,26 @@
 			ghostCheck();
 		}
 		
+		/* Called each frame. The collider's contacts are from the physics step at the start of this frame */
 		override public function main():void {
 			mapX = (collider.x + collider.width * 0.5) * Game.INV_SCALE;
 			mapY = (collider.y + collider.height * 0.5) * Game.INV_SCALE;
 			collider.vx = speed * dx;
 			collider.vy = speed * dy;
+			// stop the physics from putting the collider to sleep
 			collider.awake = Collider.AWAKE_DELAY;
 			if(collider.pressure){
 				var contact:Collider = collider.getContact();
 				if(contact){
 					target = contact.userData as Character;
 					if(target){
+						// a target that is not an enemy is ignored, nothing happens to the missile this frame
 						if(target != sender && (!sender || sender.enemy(target))){
 							if(type == ITEM){
 								// is the target protected?
 								if(
 									target.protectionModifier < 1 &&
+									// the stronger the protection the higher the chance to bounce
 									game.random.value() > (target.protectionModifier < Character.MIN_PROTECTION_MODIFIER ? Character.MIN_PROTECTION_MODIFIER : target.protectionModifier)
 								){
 									reflect(target); 
@@ -194,6 +223,7 @@
 										hitCharacter(target, hitResult);
 										kill();
 									} else {
+										// a miss against a wall still stops here
 										if(target is Stone || target is Gate){
 											kill();
 										} else {
@@ -208,6 +238,7 @@
 												item = null;
 												kill();
 											} else {
+												// a miss flies on behind the target
 												passThru(target.collider);
 											}
 										}
@@ -227,15 +258,19 @@
 							}
 						}
 					} else {
+						// hit something that is not a character, like a chaos wall
 						if(reflections) reflect();
 						else kill();
 					}
 				} else {
+					// pressure without a contact is the map itself. The tile hit is the one next to the missile
 					if(alchemical && transmutable(mapX + (dx > 0 ? 1 : -1), mapY)) alchemy(mapX + (dx > 0 ? 1 : -1), mapY)
 					else if(reflections) reflect();
 					else kill();
 				}
 			} else {
+				// see ghostCheck(), which switches off all collision for a missile that started inside a
+				// character and missed
 				// repair contact filter from failed hits
 				collider.ignoreProperties &= ~(Collider.SOLID);
 				
@@ -274,7 +309,10 @@
 			}
 		}
 		
-		/* Can the map location be converted to a Stone? */
+		/* Can the map location be converted to a Stone? (or to a chaos wall, for a chaos effect)
+		 *
+		 * Chaos works on any solid tile, ChaosWall.initInvasionSite() has its own checks. The rest need a wall
+		 * with nothing in it: no chaos wall, stone, pit trap, or anything else stored on that tile */
 		public function transmutable(mapX:int, mapY:int):Boolean{
 			if(effect && effect.name == Effect.CHAOS){
 				return (game.world.map[mapY][mapX] & Collider.SOLID) == Collider.SOLID;
@@ -294,6 +332,7 @@
 			)
 		}
 		
+		/* Moves the missile to the far side of the target, just inside its edge */
 		public function passThru(target:Collider):void{
 			if(dx > 0){
 				collider.x = (target.x + target.width) - (collider.width + 1);
@@ -302,7 +341,11 @@
 			}
 		}
 		
-		/* Converts a wall */
+		/* Converts a wall
+		 *
+		 * mapX and mapY are the tile of the wall. Heal runes make a healstone, xp runes a grindstone and chaos
+		 * sets off a wandering chaos wall. This uses up the missile, unless the chaos wall had no room and the
+		 * missile can bounce */
 		public function alchemy(mapX:int, mapY:int):void{
 			if(effect){
 				var entity:ColliderEntity;
@@ -338,8 +381,10 @@
 					if(item) game.console.print("chaos wall created");
 					debrisType = Renderer.STONE;
 				}
+				// the player saw what it does, so the rune is identified
 				Item.revealName(effect.name, game.gameMenu.inventoryList.runesList);
 				renderer.createDebrisExplosion(entity.collider, 5, 30, debrisType);
+				// spray debris from all four sides of the tile
 				for(var i:int = 0; i < 30; i++){
 					if(game.random.coinFlip()){
 						blit = renderer.smallDebrisBlits[debrisType];
@@ -354,11 +399,14 @@
 					renderer.addDebris(entity.collider.x - 1, entity.collider.y + game.random.range(entity.collider.height), blit, game.random.range(3), 0, print, true);
 				}
 				game.soundQueue.addRandom("alchemy", Stone.DEATH_SOUNDS);
+				// used up, kill() must not drop it
 				item = null;
 			}
 			kill();
 		}
 		
+		/* Applies the missile to a character that was hit. The caller decides whether to kill() the missile.
+		 * hitResult is the set of flags from Character.hit(), only used by ITEM missiles */
 		public function hitCharacter(character:Character, hitResult:int = 0):void{
 			if(type == ITEM){
 				// need to make sure that monsters hit by arrows fly into battle mode
@@ -382,6 +430,7 @@
 					if(hitStun) character.applyStun(hitStun);
 				}
 				// damage
+				// thrown weapons add all of the sender's own damage, bows and guns a quarter
 				var hitDamage:Number = item.damage + (Boolean(item.range & Item.THROWN) ? sender.damage : sender.damage * 0.25);
 				if(character.protectionModifier < 1){
 					hitDamage *= character.protectionModifier < Character.MIN_PROTECTION_MODIFIER ? Character.MIN_PROTECTION_MODIFIER : character.protectionModifier;
@@ -410,6 +459,7 @@
 				renderer.createDebrisSpurt(collider.x + collider.width * 0.5, collider.y + collider.height * 0.5, dx > 0 ? 5 : -5, 5, character.debrisType);
 				
 			} else if(type == RUNE){
+				// magic does nothing to stones and gates
 				if(character.type & (Character.STONE | Character.GATE)){
 					return;
 				}
@@ -427,6 +477,7 @@
 				effect.apply(character);
 				game.soundQueue.add("runeHit");
 				
+			// the console does not say what chaos did
 			} else if(type == CHAOS){
 				if(character.type & (Character.STONE | Character.GATE)){
 					return;
@@ -437,7 +488,10 @@
 			}
 		}
 		
-		/* Bounces the missile and sends it in the opposite direction */
+		/* Bounces the missile and sends it in the opposite direction
+		 *
+		 * Pass a target when a character's protection caused it: the missile then belongs to that character and
+		 * can hit the one who fired it. Also works with no reflections left */
 		public function reflect(target:Character = null):void{
 			if(reflections) reflections--;
 			if(type == RUNE || type == DART || type == CHAOS){
@@ -464,6 +518,8 @@
 			}
 		}
 		
+		/* Removes the missile from play. A thrown item drops to the floor here, except a bomb, which explodes.
+		 * Safe to call twice */
 		public function kill():void{
 			if(!active) return;
 			if(type == RUNE || type == DART || type == CHAOS){
@@ -482,9 +538,12 @@
 		}
 		
 		/* It's possible for a missile to get spawned in the middle of level geometry, causing a lot of undesirable effects
-		 * this is checked for here and corrections are made to the physics to accomodate the situation */
+		 * this is checked for here and corrections are made to the physics to accomodate the situation
+		 *
+		 * Characters that overlap the missile at the start are hit from here. Called once, by the constructor */
 		public function ghostCheck():void{
 			// resolve out of walls
+			// darts start inside the ceiling by design, chaos bolts are left alone as well
 			if(!(type == DART || type == CHAOS)){
 				var map:Vector.<Vector.<int>> = collider.world.map;
 				var mapX:int, mapY:int;
@@ -504,6 +563,7 @@
 						var hitResult:int = sender.hit(target, Item.MISSILE | Item.THROWN);
 						if(hitResult){
 							hitCharacter(target, hitResult);
+							// note: the missile is not killed, it carries on
 							break;
 						} else {
 							// pass through next simulation frame
@@ -517,7 +577,10 @@
 			}
 		}
 		
-		/* The lightning effect that issues from the lightning throwable */
+		/* The lightning effect that issues from the lightning throwable, and from thrown xp runes
+		 *
+		 * Called every frame of the flight. Sends one bolt to the left and one to the right, at a random
+		 * character on that side or else at a random height on the edge of the map */
 		public function quickening():void{
 			var node:Character;
 			var tx:Number, ty:Number;
@@ -525,6 +588,8 @@
 			var p:Point;
 			for(var i:int = 0; i < points.length; i++){
 				p = points[i];
+				// note: this is the type of the missile, not of the sender. ITEM has the same value as
+				// Character.PLAYER and RUNE the same as Character.MONSTER
 				if(type == Character.MINION || type == Character.PLAYER){
 					if(Brain.monsterCharacters.length){
 						node = Brain.monsterCharacters[game.random.rangeInt(Brain.monsterCharacters.length)];
@@ -556,6 +621,7 @@
 					tx = node.collider.x + node.collider.width * 0.5;
 					ty = node.collider.y + node.collider.height * 0.5;
 				}
+				// strike() draws the bolt and is true when it reached its goal without hitting a wall
 				if(game.lightning.strike(renderer.lightningShape.graphics, game.world.map, p.x, p.y, tx, ty) && node && sender.enemy(node.collider.userData)){
 					node.applyDamage(game.random.value() * LIGHTNING_DAMAGE_RATIO * item.damage * (node.name == Character.BALROG ? 0.5 : 1), "lightning");
 					renderer.createDebrisSpurt(tx, ty, 5, i == 0 ? -5 : 5, node.debrisType);
@@ -566,6 +632,7 @@
 			}
 		}
 		
+		/* Adds the clipping and the gfx offset to Entity.render() */
 		override public function render():void {
 			var clipTemp:Rectangle;
 			if(clipRect){
